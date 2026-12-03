@@ -4,6 +4,7 @@
 //   pnpm hedera:spike                       defaults: 2 ticks, 20 s apart, swap 1 HBAR on tick 2
 //   pnpm hedera:spike --token 0.0.x         swap into this token (must have a WHBAR V1 pool)
 //   pnpm hedera:spike --watch 0.0.x         only re-read results of an already deployed spike
+//   --max-fee-hbar 30  --deploy-gas 2000000  --gas 3000000 (per scheduled tick)  --fund 25
 // Writes .verify/hip1215-spike.md (paste into docs/EVIDENCE.md).
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
@@ -64,6 +65,10 @@ async function main(): Promise<number> {
   const slippageBps = Number(args["slippage-bps"] ?? 500);
   const gas = Number(args.gas ?? 3_000_000);
   const fundHbar = Number(args.fund ?? 25);
+  // Hedera charges at least 80% of the gas limit, so the SDK's default fee caps are too low for
+  // contract deploys/calls with a large limit. This is a cap, not what is charged.
+  const maxFeeHbar = Number(args["max-fee-hbar"] ?? 30);
+  const deployGas = Number(args["deploy-gas"] ?? 2_000_000);
 
   let contractId: string;
   const startedAt = new Date().toISOString();
@@ -116,16 +121,17 @@ async function main(): Promise<number> {
 
     // ---- deploy ----
     const client = createClient(cfg.network, env.OPERATOR_ID!, parseEcdsaPrivateKey(env.OPERATOR_PRIVATE_KEY!));
+    client.setDefaultMaxTransactionFee(new Hbar(maxFeeHbar));
     try {
       const ctor = encodeAbiParameters(
         [{ type: "address" }, { type: "address" }, { type: "address" }, { type: "address" }, { type: "uint256" }],
         [router, whbar, tokenOut, recipient, BigInt(gas)],
       );
-      console.log(`\nDeploying HssSwapSpike (funded with ${fundHbar} HBAR)…`);
+      console.log(`\nDeploying HssSwapSpike (funded with ${fundHbar} HBAR, gas ${deployGas}, fee cap ${maxFeeHbar} HBAR)…`);
       const deploy = new ContractCreateFlow()
         .setBytecode(artifact.bytecode.object.replace(/^0x/, ""))
         .setConstructorParameters(Buffer.from(ctor.slice(2), "hex"))
-        .setGas(4_000_000)
+        .setGas(deployGas)
         .setInitialBalance(new Hbar(fundHbar));
       const resp = await deploy.execute(client);
       const receipt = await resp.getReceipt(client);
