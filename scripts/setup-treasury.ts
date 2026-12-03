@@ -80,7 +80,29 @@ async function main(): Promise<number> {
     if (signers.length < threshold) signers.push(pk);
   }
 
+  console.log(`  board signers in .env: ${signers.length} of ${threshold} needed`);
+
+  const needSigners = (step: string) => {
+    if (signers.length >= threshold) return;
+    const expected = ["BOARD1_PRIVATE_KEY", "BOARD2_PRIVATE_KEY", "BOARD3_PRIVATE_KEY"];
+    const found = expected.filter((n) => env[n]);
+    const lookalikes = Object.keys(process.env).filter(
+      (k) => /board/i.test(k) && /(key|priv|secret)/i.test(k) && !expected.includes(k) && (process.env[k] ?? "").trim() !== "",
+    );
+    const lines = [
+      `${step} needs ${threshold} board signatures; found ${found.length}.`,
+      `  expected names (exactly): ${expected.join(", ")}`,
+      `  set and non-empty: ${found.length ? found.join(", ") : "none"}`,
+    ];
+    if (lookalikes.length) lines.push(`  similar names in your .env (rename them): ${lookalikes.join(", ")}`);
+    lines.push("  Re-run afterwards: completed steps are skipped.");
+    throw new Error(lines.join("\n"));
+  };
+
   let d: Deployment = loadDeployment(cfg.network);
+  // Fail before spending anything if later steps will need board signatures we don't have.
+  const needsBoard = !d.usdcAssociation || TOPIC_NAMES.some((n) => !d.topics?.[n]);
+  if (!dryRun && needsBoard) needSigners("Treasury setup");
   const save = (next: Deployment) => {
     d = next;
     if (!dryRun) saveDeployment(d);
@@ -109,11 +131,6 @@ async function main(): Promise<number> {
       console.log(`\n[done] treasury created: ${id}  ${hs("account", id)}`);
     }
 
-    const needSigners = (step: string) => {
-      if (signers.length < threshold) {
-        throw new Error(`${step} needs ${threshold} board signatures; set ${threshold} of BOARD1_PRIVATE_KEY / BOARD2_PRIVATE_KEY / BOARD3_PRIVATE_KEY in your local .env`);
-      }
-    };
 
     // ---- 5. USDC association (treasury key signs: 2 board keys) ----
     const usdc = net.tokens.usdc.id;
