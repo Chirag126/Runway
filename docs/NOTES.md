@@ -2,6 +2,32 @@
 
 Short, dated notes on decisions made while building. Newest first.
 
+## Phase 6 — OracleGuard and SwapGuard (2026-12-04)
+
+- **`OracleGuardLib`** (Solidity library; `RunwayPlan` embeds it in Phase 7), deployed standalone as `OracleGuard`.
+  A price is usable only if:
+  - the Chainlink feed answers;
+  - the answer is > 0, not from the future, and at most `maxAgeSec` old (config; 48 h on testnet, disclosed);
+  - the SaucerSwap pool price is within `dexBandBps` (config: 3% testnet, 2% mainnet);
+  - and either it moved at most `maxMoveBps` (20%) from the last accepted price, or the move is confirmed by
+    **3 consecutive fresh, in-band readings from distinct feed rounds that agree with each other**.
+
+  The reference updates on every accepted read; any failed read resets the streak; re-reading the same round adds no
+  evidence. With no pool configured, every check returns `NO_DEX` (nothing is usable). The pair is set once, after
+  seeding.
+- **`SwapGuard`** spends the treasury's HBAR allowance **directly** (HTS `cryptoTransfer` with `isApproval`, selector
+  0x0e71804f), swaps only via the allowlisted V1 router and tokens, pays only to the treasury, and takes `minOut` from
+  the guarded oracle price minus slippage. It refuses if the pool quote is below that. The caller must be the agent;
+  per-swap cap. The fallback `swapAttached` (agent pulls, then attaches HBAR) is disclosed. `probeAllowance` proves
+  the mechanism without a pool: pull 1 HBAR via the allowance, send it straight back.
+- **`pnpm guards:deploy`:** deploys both via the relay, sets the consumer, sets the pair if a pool exists, has the
+  board (2 keys) approve a treasury HBAR allowance to SwapGuard, has the agent run the probe, and records the outcome
+  (`direct` or `agent-pull-fallback`) in the deployments file.
+- **Spike root cause found:** `TooEarly(1796331310, 1796331312)`. Inside a scheduled execution `block.timestamp` can be
+  2 s before the scheduled second (Hedera block timestamp). The spike now allows 5 s; RunwayPlan does the same.
+- **Blocked on testnet USDC:** the pool can't be seeded yet (Circle faucet down), so OracleGuard has no pair and the
+  real swap path can't run. The allowance probe and all guard logic don't need the pool.
+
 ## Phase 5 — pool and DEX adapter (2026-12-04)
 
 - **`@runway/dex` has no dependencies.** Hand-rolled ABI encoding with every selector checked against

@@ -117,12 +117,12 @@ contract HssSwapSpikeTest is TestBase {
 
     function test_tick_cannot_run_early() public {
         spike.start(20, 2, 2, 1e8, 500);
-        vm.warp(T0 + 18);
+        vm.warp(T0 + 14);
         (bool ok,) = address(spike).call(abi.encodeWithSelector(HssSwapSpike.tick.selector));
         assertTrue(!ok, "early tick must revert");
-        vm.warp(T0 + 19); // 1 s tolerance
+        vm.warp(T0 + 18); // Hedera block timestamp observed 2 s before the scheduled second
         (ok,) = address(spike).call(abi.encodeWithSelector(HssSwapSpike.tick.selector));
-        assertTrue(ok, "tick within tolerance");
+        assertTrue(ok, "tick within the 5 s tolerance");
     }
 
     function test_chain_schedules_before_swapping_and_swaps_on_tick_two() public {

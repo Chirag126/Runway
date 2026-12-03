@@ -92,7 +92,16 @@ Filled from `packages/config/deployments/testnet.json` and the script output.
 | Live quote test (router == reserve maths) | | |
 | Manual swap HBAR -> USDC paid to the treasury | | |
 
-## 5. Verify runs
+## 5. Phase 6 proofs (testnet)
+
+| Item | Value | Link |
+|---|---|---|
+| OracleGuard | | |
+| SwapGuard | | |
+| Board HBAR allowance treasury -> SwapGuard | | |
+| Allowance probe (outcome: direct / agent-pull-fallback, response codes) | | |
+
+## 6. Verify runs
 
 Run `pnpm verify:network` twice and paste `.verify/testnet-latest.md` below each time.
 

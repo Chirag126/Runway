@@ -42,6 +42,12 @@ export const networkConstantsSchema = z.object({
     hbarUsdFeed: evmAddress.nullable(),
     /** Max acceptable age of the feed's updatedAt, seconds. Looser on testnet (disclosed). */
     maxAgeSec: z.number().int().positive(),
+    /** Max move from the last accepted price before confirmation is needed, bps. */
+    maxMoveBps: z.number().int().positive().max(9_999),
+    /** Consecutive fresh, agreeing readings (distinct rounds) that confirm a large move. */
+    recoveryReads: z.number().int().min(1).max(10),
+    /** Max distance between oracle and SaucerSwap pool price, bps. */
+    dexBandBps: z.number().int().positive().max(9_999),
   }),
   saucerswap: z.object({
     whbarContract: hederaId,
@@ -95,6 +101,9 @@ const RAW_NETWORKS: Record<NetworkName, NetworkConstants> = {
     oracle: {
       hbarUsdFeed: "0x59bC155EB6c6C415fE43255aF66EcF0523c92B4a",
       maxAgeSec: 172_800, // 48 h: testnet feeds update rarely; tuned from verify output
+      maxMoveBps: 2_000,
+      recoveryReads: 3,
+      dexBandBps: 300,
     },
     saucerswap: {
       whbarContract: "0.0.15057",
@@ -137,6 +146,9 @@ const RAW_NETWORKS: Record<NetworkName, NetworkConstants> = {
     oracle: {
       hbarUsdFeed: null, // set HBAR_USD_FEED_ADDRESS from Chainlink's feed page (network = Hedera)
       maxAgeSec: 90_000, // 25 h: above a 24 h heartbeat; tuned from verify output
+      maxMoveBps: 2_000,
+      recoveryReads: 3,
+      dexBandBps: 200,
     },
     saucerswap: {
       whbarContract: "0.0.1456985",
