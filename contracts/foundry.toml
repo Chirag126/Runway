@@ -1,0 +1,20 @@
+# Foundry project for Runway's Hedera contracts (RunwayPlan, OracleGuard, SwapGuard, ...).
+# Contracts arrive from Phase 4; forge-std is installed then.
+[profile.default]
+src = "src"
+test = "test"
+script = "script"
+out = "out"
+libs = ["lib"]
+# Hedera's Besu EVM supports Cancun opcodes (TLOAD/TSTORE/MCOPY) and Pectra precompiles
+# (docs.hedera.com/evm/development/deploying). Cancun is the conservative target.
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 200
+
+[rpc_endpoints]
+hedera_testnet = "https://testnet.hashio.io/api"
+hedera_mainnet = "https://mainnet.hashio.io/api"
+
+[fmt]
+line_length = 120
