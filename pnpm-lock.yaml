@@ -30,6 +30,12 @@ importers:
         specifier: ^4.0.0
         version: 4.6.7
 
+  packages/dex:
+    dependencies:
+      '@runway/core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/hedera:
     dependencies:
       '@hiero-ledger/sdk':
@@ -50,6 +56,9 @@ importers:
       '@runway/config':
         specifier: workspace:*
         version: link:../packages/config
+      '@runway/dex':
+        specifier: workspace:*
+        version: link:../packages/dex
       '@runway/hedera':
         specifier: workspace:*
         version: link:../packages/hedera

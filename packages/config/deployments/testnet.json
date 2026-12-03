@@ -16,6 +16,27 @@
     "tx": "0.0.11044318@1796327710.641264000",
     "at": "2026-12-03T19:55:19.091Z"
   },
+  "guards": {
+    "oracleGuard": {
+      "address": "0x0e88ccffcb2c1744b11e818aa3407707664062d5",
+      "id": "0.0.11719347",
+      "tx": "0x067323bca7077102e242511b76c67986ba631c3a009b302778412b276469cb6d",
+      "at": "2026-12-03T21:34:39.897Z"
+    },
+    "swapGuard": {
+      "address": "0xd198c23916d841cac1a8df5cd9cfcb7fde4b31a7",
+      "id": "0.0.11719348",
+      "tx": "0x4de997dee6e0b01b6cd2a8f7eaf1b813c44cde3875d2627432e296db3ec6f797",
+      "at": "2026-12-03T21:34:46.412Z"
+    },
+    "allowance": {
+      "outcome": "direct",
+      "pullRc": 22,
+      "returnRc": 22,
+      "tx": "0x7fa3964428afcd14b3af8e218596ba1180e21306cac22a9e46853ed971d7ca94",
+      "at": "2026-12-03T21:34:59.331Z"
+    }
+  },
   "topics": {
     "decisions": {
       "id": "0.0.11718228",
