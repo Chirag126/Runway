@@ -12,7 +12,8 @@
     "spike:hip1215": "tsx spike-hip1215.ts",
     "dex:seed": "tsx seed-pool.ts",
     "dex:quote": "tsx dex-quote.ts",
-    "dex:swap": "tsx dex-swap.ts"
+    "dex:swap": "tsx dex-swap.ts",
+    "guards:deploy": "tsx deploy-guards.ts"
   },
   "dependencies": {
     "@hiero-ledger/sdk": "^2.87.0",

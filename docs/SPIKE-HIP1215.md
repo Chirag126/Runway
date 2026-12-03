@@ -35,7 +35,23 @@ writes `.verify/hip1215-spike.md` with schedule IDs, execution times, gas used a
 | Ticks OK, swap fails inside the scheduled call | Retry with V2 SwapRouter. If it still fails, **check/execute split**: `check()` decides and schedules a separate `execute()` call. |
 | Scheduling fails (rc != 22) | Read the response code. Try `scheduleCallWithPayer` (contract as payer). If that fails, the outage-proof path is not available; escalate before Phase 7. |
 
-## Result
-_Paste `.verify/hip1215-spike.md` here after the run._
+## Result (testnet, 2026-12-04)
 
-**Decision:** _to be filled from the result._
+| Step | Result |
+|---|---|
+| `start()` → `hasScheduleCapacity` | `true`, 1,200 gas |
+| `start()` → `scheduleCall` with 1M tx gas | `INSUFFICIENT_GAS` (consumed 846,305): creating a schedule is paid in gas |
+| `start()` → `scheduleCall` with 6M tx gas | SUCCESS, **1,410,518 gas**, schedule 0.0.11718885 |
+| Network executes the schedule at its second | **Yes**: scheduled tx `0.0.7314364@1796331287.896266698` (scheduled: true) called `tick()` on 0.0.11718884 |
+| `tick()` result | `CONTRACT_REVERT_EXECUTED`, 25,735 gas, error `TooEarly(1796331310, 1796331312)` |
+
+**Root cause:** inside the scheduled execution, `block.timestamp` was **2 s before** the scheduled second. On Hedera,
+`block.timestamp` is the ~2 s block's timestamp, not the exact consensus time. A 1 s tolerance was too tight.
+
+**Decision:**
+- HIP-1215 self-scheduling works from a contract; the network executes the call at the chosen second and the contract
+  pays.
+- RunwayPlan uses a single self-scheduling `check()` with a **5 s timing tolerance** (fixed in the spike, Phase 6
+  PR) and a tx/scheduled gas budget sized above the measured **1.41M gas per `scheduleCall`** (unused gas is
+  refunded).
+- Still to confirm on a re-run of `pnpm hedera:spike`: the second tick and the swap inside a scheduled call.

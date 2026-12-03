@@ -36,6 +36,16 @@ export const deploymentSchema = z.object({
         .optional(),
     })
     .optional(),
+  guards: z
+    .object({
+      oracleGuard: z.object({ address: z.string().regex(/^0x[0-9a-fA-F]{40}$/), id: hederaId, tx: z.string(), at: iso }).optional(),
+      swapGuard: z.object({ address: z.string().regex(/^0x[0-9a-fA-F]{40}$/), id: hederaId, tx: z.string(), at: iso }).optional(),
+      /** Result of the on-chain allowance probe: "direct" = SwapGuard spends the treasury allowance itself. */
+      allowance: z
+        .object({ outcome: z.enum(["direct", "agent-pull-fallback"]), pullRc: z.number().int(), returnRc: z.number().int(), tx: z.string(), at: iso })
+        .optional(),
+    })
+    .optional(),
   topics: z
     .object({
       decisions: created.optional(),

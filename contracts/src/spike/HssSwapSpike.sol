@@ -12,6 +12,9 @@ import {ISaucerSwapV1Router} from "../interfaces/ISaucerSwapV1Router.sol";
 /// Records msg.sender and timing of each scheduled execution for Phase 7 design.
 contract HssSwapSpike {
     IHederaScheduleService internal constant HSS = IHederaScheduleService(HederaResponse.SCHEDULE_SERVICE);
+    /// block.timestamp on Hedera is the ~2 s block's timestamp, so a call scheduled for second T can
+    /// observe T-2 (testnet: TooEarly(1796331310, 1796331312)). 5 s of slack; still cannot run early.
+    uint256 public constant TICK_TOLERANCE = 5;
 
     address public immutable owner;
     ISaucerSwapV1Router public immutable router;
@@ -73,10 +76,10 @@ contract HssSwapSpike {
     }
 
     /// @notice Called by the network at the scheduled second. Public: anyone may call it, but never
-    /// before `nextTickAt` (1 s tolerance for consensus-time rounding), so it cannot run early or twice.
+    /// more than TICK_TOLERANCE seconds before `nextTickAt`, so it cannot run early or twice.
     function tick() external {
         if (ticksLeft == 0) revert NotRunning();
-        if (block.timestamp + 1 < nextTickAt) revert TooEarly(block.timestamp, nextTickAt);
+        if (block.timestamp + TICK_TOLERANCE < nextTickAt) revert TooEarly(block.timestamp, nextTickAt);
         uint256 expectedAt = nextTickAt;
         tickCount += 1;
         ticksLeft -= 1;
