@@ -2,6 +2,28 @@
 
 Short, dated notes on decisions made while building. Newest first.
 
+## Phase 3 — core package (2026-12-04)
+
+- **One hash function.** `hashCanonical(value)` = keccak256 over RFC 8785 canonical JSON. Policy hashes, plan hashes
+  and the hash `RunwayPlan` is activated with all come from it. A repo test scans every source file and fails if
+  anything else computes a hash (Solidity's native `keccak256` excepted; it must match by vectors).
+- **Keccak is in-repo** (`keccak.ts`, about 100 lines), with no dependency. It is checked against Ethereum known answers
+  (`""`, `"abc"`, the `transfer(address,uint256)` selector) and, run as SHA3-256, matched bit for bit against Node's
+  OpenSSL on random inputs across block boundaries. The two differ only in the domain byte.
+- **Canonical JSON is strict by default:** only safe integers may be JSON numbers. Amounts are decimal strings
+  (tinybar, 6-dec USDC, e8 prices), so a float in a committed document is an error. The general RFC mode passes the RFC's
+  examples and Appendix B number vectors.
+- **Units:** tinybar, usd6, e8 price, bps, unix seconds, milli-months. Human amounts in ENS (`"5000"`, `"2500.5"`) are
+  parsed with exact string maths.
+- **Policy** = the 11 ENS text records. `policy-hash` = `hashCanonical` of the raw record strings (excluding
+  `policy-hash`). `verifyPolicy` refuses on a missing record, a bad value or a hash mismatch.
+- **Plan schema** is strict: unknown keys are rejected, so everything hashed is validated. Rules: `triggerBelowE8` arms,
+  `stopAboveE8` disarms (hysteresis), fixed HBAR per tranche, max tranches, minimum interval, mode ALWAYS or FALLBACK.
+- **Evaluator** (`evaluator.ts`): at most one swap per check (first eligible rule in plan order). Fixed order of checks
+  with a reason code per rule; daily cap on the UTC day index; `minOut` from the oracle price minus max slippage,
+  floored once. `test-vectors/evaluator.json` has 19 hand-computed cases that `RunwayPlan.sol` must also pass (Phase 7;
+  Foundry already has read access to the vectors).
+
 ## Phase 2 — treasury and HCS (2026-12-04)
 
 - **`@runway/hedera`:** the root export is SDK-free (mirror client, protobuf `Key` decoder, HCS envelope, treasury
