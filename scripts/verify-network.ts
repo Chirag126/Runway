@@ -4,7 +4,7 @@
 import { mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ConfigError, loadConfig } from "@runway/config";
+import { ConfigError, loadConfig, loadDotEnv } from "@runway/config";
 import { checkEns, checkHedera, checkNpm, checkOracle, checkSaucerSwap, checkTokensAndAccounts, checkX402 } from "./verify/checks.js";
 import { renderConsole, renderMarkdown, summarize, type CheckResult } from "./verify/report.js";
 
@@ -12,7 +12,17 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 async function main(): Promise<number> {
   const envFile = join(repoRoot, ".env");
-  if (existsSync(envFile)) process.loadEnvFile(envFile);
+  const dot = loadDotEnv(envFile);
+  if (dot.found) {
+    console.log(`.env: ${envFile} (${dot.encoding}, ${dot.names.length} variables)`);
+    if (dot.skipped.length) console.log(`  already set in your shell, kept: ${dot.skipped.join(", ")}`);
+  } else {
+    console.error(`.env not found at ${envFile}`);
+    for (const alt of [".env.txt", ".env.example.txt", "env"]) {
+      if (existsSync(join(repoRoot, alt))) console.error(`  found ${alt} instead: rename it to .env (Windows may hide the .txt extension)`);
+    }
+    console.error("  create it with:  Copy-Item .env.example .env   then fill in the values");
+  }
 
   let cfg;
   try {
@@ -20,6 +30,9 @@ async function main(): Promise<number> {
   } catch (e) {
     if (e instanceof ConfigError) {
       console.error(e.message);
+      if (e.missing.includes("NETWORK") && dot.found && !dot.names.includes("NETWORK")) {
+        console.error(`  ${envFile} has no NETWORK line. Add:  NETWORK=testnet`);
+      }
       return 2;
     }
     throw e;
