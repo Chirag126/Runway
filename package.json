@@ -13,8 +13,10 @@
     "test": "pnpm -r test && pnpm test:secret-scan",
     "test:secret-scan": "node --test scripts/secret-scan.test.mjs",
     "secret-scan": "node scripts/secret-scan.mjs --all",
-    "verify:network": "pnpm --filter @runway/config build && pnpm --filter @runway/scripts verify",
-    "contracts:build": "forge build --root contracts"
+    "verify:network": "pnpm build && pnpm --filter @runway/scripts verify",
+    "contracts:build": "forge build --root contracts",
+    "hedera:setup": "pnpm build && pnpm --filter @runway/scripts setup:treasury",
+    "hedera:hcs-test": "pnpm build && pnpm --filter @runway/scripts hcs:roundtrip"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

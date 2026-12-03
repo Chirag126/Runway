@@ -70,7 +70,20 @@ Phase 9, not assumed.
 | Blocky402 missing `hedera:testnet` | x402.org facilitator (testnet only) |
 | ENSv2 not live on mainnet | mainnet name uses ENSv1 resolution until ENSv2 launches |
 
-## 3. Verify runs
+## 3. Phase 2 proofs (testnet)
+
+Filled from `packages/config/deployments/testnet.json` and the script output.
+
+| Item | ID | HashScan |
+|---|---|---|
+| Treasury (2-of-3 threshold key) | | |
+| USDC association tx | | |
+| Topic runway.decisions | | |
+| Topic runway.plans | | |
+| Topic runway.governance | | |
+| HCS round-trip message | | |
+
+## 4. Verify runs
 
 Run `pnpm verify:network` twice and paste `.verify/testnet-latest.md` below each time.
 

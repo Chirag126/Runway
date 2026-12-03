@@ -1,6 +1,7 @@
 import { loadEnv, type Role, type RoleEnv } from "./env.js";
 import { NETWORKS, type NetworkConstants, type NetworkName } from "./networks.js";
 
+export * from "./deployments.js";
 export * from "./dotenv.js";
 export * from "./env.js";
 export * from "./networks.js";

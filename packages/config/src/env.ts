@@ -47,6 +47,10 @@ export const ENV_SCHEMAS = {
   BOARD2_EVM: evmAddress,
   BOARD3_ID: hederaId,
   BOARD3_EVM: evmAddress,
+  // Local scripts only (never on Render): two board signatures for setup steps.
+  BOARD1_PRIVATE_KEY: ecdsaPrivateKey,
+  BOARD2_PRIVATE_KEY: ecdsaPrivateKey,
+  BOARD3_PRIVATE_KEY: ecdsaPrivateKey,
   AGENT_ID: hederaId,
   AGENT_PRIVATE_KEY: ecdsaPrivateKey,
   SELLER_ID: hederaId,
@@ -81,7 +85,15 @@ export const ROLES = {
   /** Local setup/deploy scripts on the developer machine. */
   scripts: {
     required: ["OPERATOR_ID", "OPERATOR_PRIVATE_KEY", ...BOARD_PUBLIC, "AGENT_ID", "ENS_NAME", "ENS_RPC"],
-    optional: ["HEDERA_PORTAL_PAT", "SEPOLIA_SAFE", ...OVERRIDES],
+    optional: [
+      "HEDERA_PORTAL_PAT",
+      "SEPOLIA_SAFE",
+      "BOARD1_PRIVATE_KEY",
+      "BOARD2_PRIVATE_KEY",
+      "BOARD3_PRIVATE_KEY",
+      "AGENT_PRIVATE_KEY",
+      ...OVERRIDES,
+    ],
   },
   /** Read-only checks of public infrastructure (scripts/verify-network). */
   verify: {

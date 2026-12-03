@@ -5,6 +5,7 @@
   },
   "include": [
     "*.ts",
+    "lib/**/*.ts",
     "verify/**/*.ts"
   ]
 }
