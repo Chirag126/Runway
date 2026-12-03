@@ -269,7 +269,7 @@ export async function checkTokensAndAccounts(cfg: Cfg, out: CheckResult[]) {
       const { status, body } = await getJson(`${mirror}/api/v1/accounts/${e.BOARD1_ID}/tokens?token.id=${usdc.id}`);
       const t = (body as { tokens?: { balance?: number }[] }).tokens?.[0];
       if (status !== 200) return { status: "fail", detail: `HTTP ${status}` };
-      if (!t) return { status: "warn", detail: `not associated with ${usdc.id}` };
+      if (!t) return { status: "warn", detail: `not associated with ${usdc.id}; if you hold testnet USDC, check its token ID on HashScan (set USDC_TOKEN_ID if it differs)` };
       return { status: "pass", detail: `associated, balance ${formatFixed(BigInt(t.balance ?? 0), 6)} USDC` };
     });
   }
@@ -374,13 +374,14 @@ export async function checkEns(cfg: Cfg, out: CheckResult[]) {
 // ---------- npm ----------
 
 /** Packages the plan depends on. Missing core packages fail the run. */
-const NPM_PACKAGES: { name: string; core: boolean }[] = [
+/** keepMajor: a newer major exists but we deliberately stay on this one (reported as PASS with the reason). */
+const NPM_PACKAGES: { name: string; core: boolean; keepMajor?: number; why?: string }[] = [
   { name: "@hiero-ledger/sdk", core: true },
   { name: "@x402/core", core: true },
   { name: "@x402/hedera", core: true },
   { name: "viem", core: true },
   { name: "zod", core: true },
-  { name: "typescript", core: true },
+  { name: "typescript", core: true, keepMajor: 6, why: "TypeScript 7 (native compiler) not adopted mid-hackathon" },
   { name: "tsx", core: true },
   { name: "next", core: false },
   { name: "wagmi", core: false },
@@ -408,7 +409,7 @@ function pinnedRanges(repoRoot: string): Map<string, string> {
 export async function checkNpm(repoRoot: string, out: CheckResult[]) {
   const G = "npm packages";
   const pinned = pinnedRanges(repoRoot);
-  for (const { name, core } of NPM_PACKAGES) {
+  for (const { name, core, keepMajor, why } of NPM_PACKAGES) {
     await guard(out, { group: G, name }, async () => {
       const { status, body } = await getJson(`https://registry.npmjs.org/${name.replace("/", "%2F")}/latest`);
       if (status !== 200) return { status: core ? "fail" : "warn", detail: `registry HTTP ${status}` };
@@ -416,7 +417,11 @@ export async function checkNpm(repoRoot: string, out: CheckResult[]) {
       const range = pinned.get(name);
       if (!range) return { status: "pass", detail: `latest ${latest} (not used yet)` };
       const major = rangeMajor(range);
-      const ok = major === null || major === Number(latest.split(".")[0]);
+      const latestMajor = Number(latest.split(".")[0]);
+      if (keepMajor !== undefined && major === keepMajor && latestMajor > keepMajor) {
+        return { status: "pass", detail: `pinned ${range}, latest ${latest}: kept on ${keepMajor}.x deliberately (${why})` };
+      }
+      const ok = major === null || major === latestMajor;
       return { status: ok ? "pass" : "warn", detail: `pinned ${range}, latest ${latest}` };
     }, core ? "fail" : "warn");
   }

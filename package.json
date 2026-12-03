@@ -9,8 +9,8 @@
   "scripts": {
     "prepare": "node scripts/install-hooks.mjs",
     "build": "pnpm -r build",
-    "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test && pnpm test:secret-scan",
+    "typecheck": "pnpm build && pnpm -r typecheck",
+    "test": "pnpm build && pnpm -r test && pnpm test:secret-scan",
     "test:secret-scan": "node --test scripts/secret-scan.test.mjs",
     "secret-scan": "node scripts/secret-scan.mjs --all",
     "verify:network": "pnpm build && pnpm --filter @runway/scripts verify",
