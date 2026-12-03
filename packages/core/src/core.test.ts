@@ -8,6 +8,7 @@ import { sponge256 } from "./keccak.js";
 import {
   canonicalize,
   CanonicalError,
+  checkPlanAgainstPolicy,
   evaluateCheck,
   evalPlanSchema,
   formatUnits,
@@ -167,7 +168,7 @@ function samplePlan() {
     oracle: { maxAgeSec: 3600, maxMoveBps: 2000, recoveryReads: 3, dexBandBps: 300 },
     limits: ev.limits,
     rules: ev.rules,
-    summary: "Below $0.040 sell 300 HBAR per hour (max 3). If Runway is silent for 1 h and HBAR < $0.045, sell 200 HBAR (max 2).",
+    summary: "Below $0.040 sell 10% of the crisis budget per hour (max 3). If Runway is silent longer than heartbeat-timeout and HBAR < $0.045, sell 5% (max 2).",
     createdAt: "2026-12-04T00:00:00Z",
   };
 }
@@ -188,12 +189,21 @@ test("plan hash is stable, order-insensitive, and rejects unknown or float field
   assert.ok(planSchema.safeParse(p).success);
 });
 
+test("plan must match the policy it was compiled against (heartbeat from ENS, slippage, policy hash)", () => {
+  const p = planSchema.parse(samplePlan());
+  const policy = { heartbeatTimeoutSec: 3600, maxSlippageBps: 100 };
+  assert.deepEqual(checkPlanAgainstPolicy(p, policy, p.policyHash as `0x${string}`), []);
+  const errs = checkPlanAgainstPolicy(p, { heartbeatTimeoutSec: 21600, maxSlippageBps: 50 }, ("0x" + "22".repeat(32)) as `0x${string}`);
+  assert.equal(errs.length, 3);
+  assert.match(errs.join(), /heartbeat-timeout/);
+});
+
 // ---------------- evaluator vectors ----------------
 
 test("evaluator matches every shared vector", () => {
   const v = vectors("evaluator.json");
   const plans = Object.fromEntries(Object.entries(v.plans).map(([k, p]) => [k, evalPlanSchema.parse(p)]));
-  assert.ok(v.cases.length >= 15);
+  assert.ok(v.cases.length >= 20);
   for (const c of v.cases as { name: string; plan: string; state: PlanState; input: CheckInput; expect: unknown }[]) {
     const before = JSON.stringify(c.state);
     const got = evaluateCheck(plans[c.plan]!, c.state, c.input);
@@ -209,15 +219,21 @@ test("replaying the evaluator never sells more than the budget or the daily cap"
     budgetRemainingTinybar: "100000000000",
     dailySpentTinybar: "0",
     spentDay: "0",
-    rules: [{ executed: 0, lastExecAt: "0", active: false }, { executed: 0, lastExecAt: "0", active: false }],
+    rules: [
+      { executed: 0, lastExecAt: "0", active: false, trancheTinybar: "0" },
+      { executed: 0, lastExecAt: "0", active: false, trancheTinybar: "0" },
+    ],
   };
   let sold = 0n;
+  let balance = 400_000_000_000n;
   const perDay = new Map<bigint, bigint>();
   for (let t = 1_000_000; t < 1_000_000 + 5 * 86_400; t += 900) {
     const price = 3_000_000 + (Math.floor(t / 900) % 40) * 50_000; // oscillates 0.030 .. 0.0495
-    const r = evaluateCheck(plan, state, { now: String(t), price: { valid: true, e8: String(price) }, lastHeartbeat: "0" });
+    const r = evaluateCheck(plan, state, { now: String(t), price: { valid: true, e8: String(price) }, lastHeartbeat: "0", balanceTinybar: balance.toString() });
     if (r.action) {
       const amt = BigInt(r.action.amountTinybar);
+      assert.ok(amt <= balance, "never sells more than the spendable balance");
+      balance -= amt;
       sold += amt;
       const day = BigInt(t) / 86_400n;
       perDay.set(day, (perDay.get(day) ?? 0n) + amt);

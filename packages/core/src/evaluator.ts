@@ -1,22 +1,29 @@
 // Crisis-plan rule evaluator. RunwayPlan.sol implements the SAME algorithm; both must pass
-// test-vectors/evaluator.json. The stress tester (Phase 16) replays history through this function,
-// so a plan behaves in simulation exactly as it will on-chain.
+// test-vectors/evaluator.json. The stress tester replays history through this function, so a
+// plan behaves in simulation exactly as it will on-chain.
 //
-// One check = at most ONE swap (the first eligible rule, in plan order). Per rule, in order:
+// Inputs per check: now, the oracle-guarded price, the agent's last heartbeat, and the plan's
+// spendable HBAR balance (treasury allowance or crisis escrow).
+//
+// Pass 1, every rule in plan order (latch state is updated for all rules):
 //   1. DONE                   executed == tranches
-//   2. HEARTBEAT_FRESH        FALLBACK rule and (now - lastHeartbeat) <= heartbeatTimeout
-//   3. latch                  inactive: price <= triggerBelow -> active, else NOT_TRIGGERED
-//                             active:   price >= stopAbove   -> inactive, STOPPED_ABOVE
-//   4. INTERVAL               executed > 0 and (now - lastExecAt) < intervalSec
-//   5. amount = min(perTranche, maxPerExecution, dailyCap - spentToday, budget)
-//      BUDGET_EMPTY if budget == 0, else CAP_REACHED if nothing left today
-//   6. SKIPPED_ONE_PER_CHECK  an earlier rule already executes in this check
-//   7. EXECUTE
-// Before rules: ORACLE_INVALID (price failed the guard) and PAUSED leave the state untouched.
-// The daily window is the UTC day index floor(now / 86400).
+//   2. HEARTBEAT_FRESH        FALLBACK rule and (now - lastHeartbeat) <= heartbeatTimeoutSec
+//                             (the timeout comes from the ENS policy record heartbeat-timeout)
+//   3. latch                  inactive: price <= triggerBelow -> arm; else NOT_TRIGGERED
+//                             active:   price >= stopAbove   -> disarm, clear snapshot; STOPPED_ABOVE
+//   4. snapshot               if armed and trancheTinybar == 0: trancheTinybar = balance * trancheBps / 10000
+//                             (taken when the rule arms; fixed for the armed cycle; retried while 0)
+//   5. INTERVAL               executed > 0 and (now - lastExecAt) < intervalSec
+//   6. BUDGET_EMPTY           plan budget == 0
+//   7. CAP_REACHED            nothing left under today's cap (UTC day = floor(now / 86400))
+//   8. amount = min(trancheTinybar, maxPerExecution, leftToday, budget, balance)
+//      NO_BALANCE             amount == 0
+//   otherwise the rule is a candidate.
+// Pass 2: of the candidates, the rule with the DEEPEST trigger (lowest triggerBelowE8) executes;
+//   ties go to plan order. Other candidates get SKIPPED_ONE_PER_CHECK. One swap per check.
+// ORACLE_INVALID (price failed the guard) and PAUSED return before any rule; state untouched.
 //
 // minOutUsd6 = amount * priceE8 * (10000 - maxSlippageBps) / (10^10 * 10000), floored once.
-// (tinybar -> HBAR: /10^8; e8 price -> USD: /10^8; USD -> usd6: *10^6  => /10^10)
 import type { EvalPlan } from "./plan.js";
 import { BPS, minBig } from "./units.js";
 
@@ -30,6 +37,7 @@ export type ReasonCode =
   | "INTERVAL"
   | "BUDGET_EMPTY"
   | "CAP_REACHED"
+  | "NO_BALANCE"
   | "SKIPPED_ONE_PER_CHECK"
   | "EXECUTE";
 
@@ -38,6 +46,8 @@ export interface RuleState {
   /** unix seconds, decimal string */
   lastExecAt: string;
   active: boolean;
+  /** Tranche size snapshotted when the rule armed, tinybar; "0" when disarmed. */
+  trancheTinybar: string;
 }
 
 export interface PlanState {
@@ -56,6 +66,8 @@ export interface CheckInput {
   price: { valid: boolean; e8: string };
   /** unix seconds of the agent's last heartbeat */
   lastHeartbeat: string;
+  /** HBAR the plan can spend right now (allowance remaining or escrow balance), tinybar */
+  balanceTinybar: string;
 }
 
 export interface SwapAction {
@@ -95,21 +107,24 @@ export function evaluateCheck(plan: EvalPlan, state: PlanState, input: CheckInpu
   }
 
   const price = BigInt(input.price.e8);
-  const timeout = BigInt(plan.heartbeatTimeoutSec);
-  const stale = now - BigInt(input.lastHeartbeat) > timeout;
+  const balance = BigInt(input.balanceTinybar);
+  const stale = now - BigInt(input.lastHeartbeat) > BigInt(plan.heartbeatTimeoutSec);
   const day = now / DAY;
   let spent = BigInt(state.spentDay) === day ? BigInt(state.dailySpentTinybar) : 0n;
   let budget = BigInt(state.budgetRemainingTinybar);
   const dailyCap = BigInt(plan.limits.dailyCapTinybar);
   const maxPer = BigInt(plan.limits.maxPerExecutionTinybar);
+  const leftToday = dailyCap > spent ? dailyCap - spent : 0n;
 
   const next = cloneState(state);
-  const reasons: CheckResult["reasons"] = [];
-  let action: SwapAction | null = null;
+  const codes: ReasonCode[] = [];
+  const candidates: { i: number; amount: bigint; trigger: bigint }[] = [];
 
   plan.rules.forEach((rule, i) => {
     const rs = next.rules[i]!;
-    const say = (code: ReasonCode) => reasons.push({ rule: rule.id, code });
+    const say = (code: ReasonCode) => {
+      codes[i] = code;
+    };
 
     if (rs.executed >= rule.tranches) return say("DONE");
     if (rule.mode === "FALLBACK" && !stale) return say("HEARTBEAT_FRESH");
@@ -117,6 +132,7 @@ export function evaluateCheck(plan: EvalPlan, state: PlanState, input: CheckInpu
     if (rs.active) {
       if (price >= BigInt(rule.stopAboveE8)) {
         rs.active = false;
+        rs.trancheTinybar = "0";
         return say("STOPPED_ABOVE");
       }
     } else if (price <= BigInt(rule.triggerBelowE8)) {
@@ -125,29 +141,38 @@ export function evaluateCheck(plan: EvalPlan, state: PlanState, input: CheckInpu
       return say("NOT_TRIGGERED");
     }
 
-    if (rs.executed > 0 && now - BigInt(rs.lastExecAt) < BigInt(rule.intervalSec)) return say("INTERVAL");
+    if (rs.trancheTinybar === "0") rs.trancheTinybar = ((balance * BigInt(rule.trancheBps)) / BPS).toString();
 
-    const leftToday = dailyCap > spent ? dailyCap - spent : 0n;
+    if (rs.executed > 0 && now - BigInt(rs.lastExecAt) < BigInt(rule.intervalSec)) return say("INTERVAL");
     if (budget === 0n) return say("BUDGET_EMPTY");
     if (leftToday === 0n) return say("CAP_REACHED");
-    if (action) return say("SKIPPED_ONE_PER_CHECK");
 
-    const amount = minBig(BigInt(rule.amountPerTrancheTinybar), maxPer, leftToday, budget);
+    const amount = minBig(BigInt(rs.trancheTinybar), maxPer, leftToday, budget, balance);
+    if (amount === 0n) return say("NO_BALANCE");
+    candidates.push({ i, amount, trigger: BigInt(rule.triggerBelowE8) });
+  });
+
+  let action: SwapAction | null = null;
+  if (candidates.length) {
+    // Deepest trigger wins; stable on plan order for ties.
+    const chosen = candidates.reduce((best, c) => (c.trigger < best.trigger ? c : best));
+    for (const c of candidates) codes[c.i] = c === chosen ? "EXECUTE" : "SKIPPED_ONE_PER_CHECK";
+    const rule = plan.rules[chosen.i]!;
+    const rs = next.rules[chosen.i]!;
     rs.executed += 1;
     rs.lastExecAt = now.toString();
-    spent += amount;
-    budget -= amount;
+    spent += chosen.amount;
+    budget -= chosen.amount;
     action = {
       rule: rule.id,
       tranche: rs.executed,
-      amountTinybar: amount.toString(),
-      minOutUsd6: minOutUsd6(amount, price, plan.limits.maxSlippageBps).toString(),
+      amountTinybar: chosen.amount.toString(),
+      minOutUsd6: minOutUsd6(chosen.amount, price, plan.limits.maxSlippageBps).toString(),
     };
-    say("EXECUTE");
-  });
+  }
 
   next.spentDay = day.toString();
   next.dailySpentTinybar = spent.toString();
   next.budgetRemainingTinybar = budget.toString();
-  return { action, reasons, state: next };
+  return { action, reasons: plan.rules.map((r, i) => ({ rule: r.id, code: codes[i]! })), state: next };
 }
