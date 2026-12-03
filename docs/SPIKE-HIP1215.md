@@ -54,4 +54,24 @@ writes `.verify/hip1215-spike.md` with schedule IDs, execution times, gas used a
 - RunwayPlan uses a single self-scheduling `check()` with a **5 s timing tolerance** (fixed in the spike, Phase 6
   PR) and a tx/scheduled gas budget sized above the measured **1.41M gas per `scheduleCall`** (unused gas is
   refunded).
-- Still to confirm on a re-run of `pnpm hedera:spike`: the second tick and the swap inside a scheduled call.
+
+## Final result: PASS (testnet, 2026-12-04, contract 0.0.11719390)
+
+| Item | Value | Link |
+|---|---|---|
+| Schedule for tick 1 | 0.0.11719392: created by the contract, executed at its second | https://hashscan.io/testnet/schedule/0.0.11719392 |
+| Tick 1 executed | block ts 1796333879 vs scheduled 1796333881 (2 s early, within tolerance); gas 1,483,080 (includes scheduling tick 2) | https://hashscan.io/testnet/transaction/0x30a10ab41521dff7e080448afac44bc23e8147594f92207bee4debe647bd77ca |
+| Schedule for tick 2 | 0.0.11719397: created **inside a scheduled execution** (recursion works) | https://hashscan.io/testnet/schedule/0.0.11719397 |
+| Tick 2 executed + **SaucerSwap swap inside the scheduled call** | 1 HBAR → 910,388,605,351 units of 0.0.10890595, minOut 864,869,175,083; gas 881,486 | https://hashscan.io/testnet/transaction/0xae5d495e1cf5b847c76e0e0e7794de1e9aec5bdef66e30729298c0838615b3d0 |
+| Contract balance | 25 → 19.93294648 HBAR (1 HBAR swapped, ~4.07 HBAR gas for two scheduled executions) | https://hashscan.io/testnet/contract/0.0.11719390 |
+
+**Facts for RunwayPlan (Phase 7):**
+1. **Single self-scheduling `check()` that swaps in the same call works** (V1 router). No check/execute split needed.
+2. **`msg.sender` of a scheduled execution is the contract itself**: both ticks show sender = 0x0D4F…ed84 (the spike).
+   `check()` can stay public (anyone may restart a broken chain), with the `nextCheckAt` guard.
+3. **Timing:** `block.timestamp` was 1–2 s before the scheduled second; a 5 s tolerance works.
+4. **Cost model:** gas price ≈ 0.00000169 HBAR/gas (HashScan). One `scheduleCall` ≈ 1.41M gas ≈ 2.4 HBAR; a check
+   that schedules the next one ≈ 1.48M gas ≈ 2.5 HBAR (~$0.12 at $0.05/HBAR); a check with a swap and no further
+   scheduling ≈ 0.88M gas. "Days of checks left" = contract HBAR / (≈2.5 HBAR × checks per day). Hours-long
+   production intervals keep this small; the demo uses short intervals briefly.
+5. Scheduled gas limit 5M is ample (max used 1.48M; unused gas is refunded).

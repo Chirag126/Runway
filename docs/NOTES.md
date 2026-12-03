@@ -2,6 +2,13 @@
 
 Short, dated notes on decisions made while building. Newest first.
 
+## Phase 4 result — HIP-1215 spike PASSED (2026-12-04)
+
+Two chained scheduled executions on testnet, the second scheduled from inside the first, and a SaucerSwap V1 swap
+inside the scheduled call (contract 0.0.11719390). The scheduled call's `msg.sender` is the contract itself. Cost is
+~2.5 HBAR per self-rescheduling check (1.41M gas per `scheduleCall` at ~0.00000169 HBAR/gas), so RunwayPlan derives
+"days of checks left" from that. Details and links: `docs/SPIKE-HIP1215.md`.
+
 ## Phase 6 — OracleGuard and SwapGuard (2026-12-04)
 
 - **`OracleGuardLib`** (Solidity library; `RunwayPlan` embeds it in Phase 7), deployed standalone as `OracleGuard`.
