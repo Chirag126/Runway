@@ -2,7 +2,20 @@
 
 Short, dated notes on decisions made while building. Newest first.
 
-## Phase 3b — evaluator semantics confirmed (2026-12-04)
+## Phase 4 — HIP-1215 spike (2026-12-04)
+
+- `HssSwapSpike.sol` proves self-scheduling plus a SaucerSwap swap in the scheduled call, in RunwayPlan's order:
+  schedule next first (capacity probe, rc == 22), then swap in try/catch. Decision tree and result:
+  `docs/SPIKE-HIP1215.md`.
+- **Starting with the V1 router (deviates from the plan's V2-first order, on purpose):** V1 has a single payable
+  HBAR-in function (`swapExactETHForTokens`). V2 needs a multicall with WHBAR wrapping and `refundETH`, and Phase 5
+  seeds our own pool, which is simpler on V1. V2 stays the fallback if V1 fails inside a scheduled call.
+- **Contracts have no dependencies:** no forge-std, no git submodules. `test/utils/Vm.sol` declares the four
+  cheatcodes used. Tests etch a mock Schedule Service at `0x16b` and assert the HIP-1215 selectors against Hedera's
+  docs table.
+- **Cost watch:** Hedera charges at least 80% of a call's gas limit, so the spike records gas used per tick. Phase 7
+  sets RunwayPlan's scheduled gas limit from that measurement and derives "days of checks left" from it.
+
 
 - **Tranche size = `trancheBps` of the plan's spendable HBAR** (treasury allowance or crisis escrow), snapshotted when a
   rule arms and fixed for that armed cycle. It is cleared on disarm (stop level reached) and re-snapshotted on re-arm.

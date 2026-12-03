@@ -8,7 +8,8 @@
     "setup:treasury": "tsx setup-treasury.ts",
     "hcs:roundtrip": "tsx hcs-roundtrip.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --import tsx --test \"verify/**/*.test.ts\""
+    "test": "node --import tsx --test \"verify/**/*.test.ts\"",
+    "spike:hip1215": "tsx spike-hip1215.ts"
   },
   "dependencies": {
     "@hiero-ledger/sdk": "^2.87.0",

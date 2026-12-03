@@ -14,7 +14,7 @@ Status: **PASS** verified · **WARN** works with the listed fallback · **FAIL**
 | Hedera JS SDK | `@hiero-ledger/sdk` (replaces `@hashgraph/sdk`) | docs.hedera.com glossary and quickstart ("publishes as `@hiero-ledger/sdk`, which replaces the earlier `@hashgraph/sdk`") | PASS (docs) |
 | HIP-551 atomic batch | live since services v0.66; JS SDK v2.64.0+; inner txs may include at most one contract call, and it must be last | docs.hedera.com release notes (services v0.66) and transaction properties page | PASS (docs); live probe in verify |
 | Hedera EVM version | Cancun opcodes and Pectra precompiles supported; EIP-7702 not supported | docs.hedera.com/evm/development/deploying FAQ | PASS (docs) → `evm_version = "cancun"` |
-| HIP-1215 self-scheduling + swap | Schedule Service system contract `0x16b` | project brief | TODO: Phase 4 spike |
+| HIP-1215 self-scheduling + swap | Schedule Service `0x16b`; `scheduleCall` 0x6f5bfde8, `hasScheduleCapacity` 0xdfb4a999, `deleteSchedule(address)` 0x72d42394; live on testnet since services v0.68 | docs.hedera.com schedule-service page and release notes | Phase 4 spike: see docs/SPIKE-HIP1215.md |
 | Chainlink HBAR/USD (testnet) | `0x59bC155EB6c6C415fE43255aF66EcF0523c92B4a` | Hedera `hedera-example-chainlink-price-feeds` repo (brief) | live check in verify (freshness) |
 | Chainlink HBAR/USD (mainnet) | not set: `HBAR_USD_FEED_ADDRESS` | Chainlink feed page (network = Hedera), to be read before mainnet | TODO before mainnet |
 | USDC | testnet `0.0.429274` · mainnet `0.0.456858` | brief; live decimals check in verify | see verify run |
