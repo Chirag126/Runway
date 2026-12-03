@@ -13,8 +13,11 @@ Short, dated notes on decisions made while building. Newest first.
 - **Contracts have no dependencies:** no forge-std, no git submodules. `test/utils/Vm.sol` declares the four
   cheatcodes used. Tests etch a mock Schedule Service at `0x16b` and assert the HIP-1215 selectors against Hedera's
   docs table.
-- **Cost watch:** Hedera charges at least 80% of a call's gas limit, so the spike records gas used per tick. Phase 7
-  sets RunwayPlan's scheduled gas limit from that measurement and derives "days of checks left" from it.
+- **Cost facts (docs.hedera.com, corrected):** unused gas is refunded 100% (HIP-1249), and the per-transaction gas
+  limit is 15M (HIP-185). So a generous limit costs nothing extra. `ContractCreate` is $1.00 in the fee schedule,
+  about 20 HBAR at $0.05/HBAR, which is above the SDK's 20 HBAR default cap. The spike sets the fee cap per
+  transaction: the SDK's client-wide setter rejects values above 2^31 tinybar (~21.47 HBAR) with a misleading
+  "must be non-negative" error. The spike records gas used per tick; Phase 7 derives "days of checks left" from it.
 
 
 - **Tranche size = `trancheBps` of the plan's spendable HBAR** (treasury allowance or crisis escrow), snapshotted when a
