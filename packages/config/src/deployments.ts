@@ -23,6 +23,19 @@ export const deploymentSchema = z.object({
     })
     .optional(),
   usdcAssociation: z.object({ tokenId: hederaId, tx: txId, at: iso }).optional(),
+  pools: z
+    .object({
+      /** Our seeded SaucerSwap V1 WHBAR/USDC pair (testnet only; disclosed: no arbitrage on testnet). */
+      whbarUsdcV1: z
+        .object({
+          pair: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
+          tx: z.string().nullable(),
+          at: iso,
+          seededAtPriceE8: z.string().regex(/^\d+$/).nullable(),
+        })
+        .optional(),
+    })
+    .optional(),
   topics: z
     .object({
       decisions: created.optional(),

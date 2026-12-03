@@ -18,7 +18,10 @@
     "hedera:setup": "pnpm build && pnpm --filter @runway/scripts setup:treasury",
     "hedera:hcs-test": "pnpm build && pnpm --filter @runway/scripts hcs:roundtrip",
     "hedera:spike": "pnpm build && forge build --root contracts && pnpm --filter @runway/scripts spike:hip1215",
-    "contracts:test": "forge test --root contracts -vv"
+    "contracts:test": "forge test --root contracts -vv",
+    "dex:seed": "pnpm build && pnpm --filter @runway/scripts dex:seed",
+    "dex:quote": "pnpm build && pnpm --filter @runway/scripts dex:quote",
+    "dex:swap": "pnpm build && pnpm --filter @runway/scripts dex:swap"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
