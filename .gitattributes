@@ -1,0 +1,5 @@
+# LF everywhere so the git hook and scripts behave the same on Windows and Linux.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary

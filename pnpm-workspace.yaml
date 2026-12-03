@@ -1,0 +1,8 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+  - "scripts"
+
+# pnpm 10 blocks dependency build scripts by default; esbuild (used by tsx) needs its install step.
+onlyBuiltDependencies:
+  - esbuild

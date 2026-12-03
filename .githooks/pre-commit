@@ -1,0 +1,4 @@
+#!/bin/sh
+# Blocks commits that contain secrets. Installed by `pnpm install` (scripts/install-hooks.mjs).
+HOOK_DIR="$(cd "$(dirname "$0")" && pwd)"
+node "$HOOK_DIR/../scripts/secret-scan.mjs" --staged

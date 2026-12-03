@@ -1,0 +1,48 @@
+# Runway
+
+**Treasury agents fail when the market crashes. Runway plans for the crash before it happens, commits the plan in
+ENS, and lets the Hedera network execute it — even if Runway itself goes offline.**
+
+Built for ETHGlobal Agentic Markets (Dec 3–6, 2026), targeting Hedera "Smartest DeFi Agent" and ENS "Best Integration
+of AI Agents with ENSv2". This README grows phase by phase. Contracts are unaudited.
+
+## Status
+
+| Phase | What | State |
+|---|---|---|
+| 1 | Monorepo, config, secret scan, network verification | in review |
+
+## Setup (Windows PowerShell)
+
+Requirements: Node 22 LTS, pnpm via corepack, Git, Foundry.
+
+```powershell
+cd C:\dev\Runway
+corepack enable
+pnpm install            # also installs the secret-scan pre-commit hook
+Copy-Item .env.example .env   # then fill in .env (never commit it)
+pnpm build
+pnpm test
+pnpm verify:network     # read-only checks of every external dependency
+```
+
+## Repository layout
+
+```
+apps/        web, agent, example-seller, example-client   (from later phases)
+contracts/   Foundry project for Hedera contracts
+packages/    config (per-network constants + env loader), more to come
+scripts/     verify-network, secret-scan, setup and deploy scripts
+docs/        EVIDENCE.md (sources and proofs), NOTES.md (decisions)
+```
+
+## Security
+
+- Secrets live only in `.env` (git-ignored) and in Render's environment settings.
+- Each service loads only its own keys (`packages/config/src/env.ts`).
+- A pre-commit hook blocks commits that contain keys or `.env` files.
+
+## What was set up before the event
+
+Accounts, wallets, test funds, the Sepolia Safe, the `runwayagent.eth` Sepolia registration and service accounts were
+created at the start of the event, before any code. All code in this repository was written during the event.

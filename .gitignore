@@ -1,0 +1,30 @@
+# dependencies and builds
+node_modules/
+dist/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+
+# secrets: only .env.example is ever committed
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# local agent state and verify output
+*.sqlite
+*.sqlite-journal
+.verify/
+
+# foundry
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+
+# os / editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json

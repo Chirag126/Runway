@@ -1,0 +1,24 @@
+{
+  "name": "runway",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "prepare": "node scripts/install-hooks.mjs",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test && pnpm test:secret-scan",
+    "test:secret-scan": "node --test scripts/secret-scan.test.mjs",
+    "secret-scan": "node scripts/secret-scan.mjs --all",
+    "verify:network": "pnpm --filter @runway/config build && pnpm --filter @runway/scripts verify",
+    "contracts:build": "forge build --root contracts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsx": "^4.20.0",
+    "typescript": "^6.0.3"
+  }
+}
