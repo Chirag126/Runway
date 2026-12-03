@@ -11,6 +11,8 @@ libs = ["lib"]
 evm_version = "cancun"
 optimizer = true
 optimizer_runs = 200
+# RunwayPlan tests read the same rule-evaluator vectors as packages/core.
+fs_permissions = [{ access = "read", path = "../packages/core/test-vectors" }]
 
 [rpc_endpoints]
 hedera_testnet = "https://testnet.hashio.io/api"

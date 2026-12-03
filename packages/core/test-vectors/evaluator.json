@@ -1,0 +1,1271 @@
+{
+  "description": "Shared vectors: packages/core evaluateCheck (TypeScript) and RunwayPlan.sol must both produce `expect` exactly. Amounts are decimal strings: tinybar, usd6, e8 prices; times are unix seconds.",
+  "plans": {
+    "base": {
+      "heartbeatTimeoutSec": 3600,
+      "limits": {
+        "maxPerExecutionTinybar": "50000000000",
+        "dailyCapTinybar": "100000000000",
+        "maxSlippageBps": 100
+      },
+      "rules": [
+        {
+          "id": "floor-040",
+          "mode": "ALWAYS",
+          "triggerBelowE8": "4000000",
+          "stopAboveE8": "4600000",
+          "action": "SELL_HBAR_FOR_USDC",
+          "amountPerTrancheTinybar": "30000000000",
+          "tranches": 3,
+          "intervalSec": 3600
+        },
+        {
+          "id": "fallback-045",
+          "mode": "FALLBACK",
+          "triggerBelowE8": "4500000",
+          "stopAboveE8": "5000000",
+          "action": "SELL_HBAR_FOR_USDC",
+          "amountPerTrancheTinybar": "20000000000",
+          "tranches": 2,
+          "intervalSec": 1800
+        }
+      ]
+    },
+    "capped": {
+      "heartbeatTimeoutSec": 3600,
+      "limits": {
+        "maxPerExecutionTinybar": "10000000000",
+        "dailyCapTinybar": "100000000000",
+        "maxSlippageBps": 100
+      },
+      "rules": [
+        {
+          "id": "floor-040",
+          "mode": "ALWAYS",
+          "triggerBelowE8": "4000000",
+          "stopAboveE8": "4600000",
+          "action": "SELL_HBAR_FOR_USDC",
+          "amountPerTrancheTinybar": "30000000000",
+          "tranches": 3,
+          "intervalSec": 3600
+        },
+        {
+          "id": "fallback-045",
+          "mode": "FALLBACK",
+          "triggerBelowE8": "4500000",
+          "stopAboveE8": "5000000",
+          "action": "SELL_HBAR_FOR_USDC",
+          "amountPerTrancheTinybar": "20000000000",
+          "tranches": 2,
+          "intervalSec": 1800
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "calm market: nothing triggers, fallback held by fresh heartbeat",
+      "plan": "base",
+      "state": {
+        "paused": false,
+        "budgetRemainingTinybar": "100000000000",
+        "dailySpentTinybar": "0",
+        "spentDay": "0",
+        "rules": [
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          },
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          }
+        ]
+      },
+      "input": {
+        "now": "1000000",
+        "price": {
+          "valid": true,
+          "e8": "4955188"
+        },
+        "lastHeartbeat": "999000"
+      },
+      "expect": {
+        "action": null,
+        "reasons": [
+          {
+            "rule": "floor-040",
+            "code": "NOT_TRIGGERED"
+          },
+          {
+            "rule": "fallback-045",
+            "code": "HEARTBEAT_FRESH"
+          }
+        ],
+        "state": {
+          "paused": false,
+          "budgetRemainingTinybar": "100000000000",
+          "dailySpentTinybar": "0",
+          "spentDay": "11",
+          "rules": [
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false
+            },
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "ALWAYS rule fires below trigger while agent is online",
+      "plan": "base",
+      "state": {
+        "paused": false,
+        "budgetRemainingTinybar": "100000000000",
+        "dailySpentTinybar": "0",
+        "spentDay": "0",
+        "rules": [
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          },
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          }
+        ]
+      },
+      "input": {
+        "now": "1000000",
+        "price": {
+          "valid": true,
+          "e8": "3900000"
+        },
+        "lastHeartbeat": "999000"
+      },
+      "expect": {
+        "action": {
+          "rule": "floor-040",
+          "tranche": 1,
+          "amountTinybar": "30000000000",
+          "minOutUsd6": "11583000"
+        },
+        "reasons": [
+          {
+            "rule": "floor-040",
+            "code": "EXECUTE"
+          },
+          {
+            "rule": "fallback-045",
+            "code": "HEARTBEAT_FRESH"
+          }
+        ],
+        "state": {
+          "paused": false,
+          "budgetRemainingTinybar": "70000000000",
+          "dailySpentTinybar": "30000000000",
+          "spentDay": "11",
+          "rules": [
+            {
+              "executed": 1,
+              "lastExecAt": "1000000",
+              "active": true
+            },
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "next tranche blocked by interval",
+      "plan": "base",
+      "state": {
+        "paused": false,
+        "budgetRemainingTinybar": "70000000000",
+        "dailySpentTinybar": "30000000000",
+        "spentDay": "11",
+        "rules": [
+          {
+            "executed": 1,
+            "lastExecAt": "1000000",
+            "active": true
+          },
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          }
+        ]
+      },
+      "input": {
+        "now": "1001800",
+        "price": {
+          "valid": true,
+          "e8": "3800000"
+        },
+        "lastHeartbeat": "999000"
+      },
+      "expect": {
+        "action": null,
+        "reasons": [
+          {
+            "rule": "floor-040",
+            "code": "INTERVAL"
+          },
+          {
+            "rule": "fallback-045",
+            "code": "HEARTBEAT_FRESH"
+          }
+        ],
+        "state": {
+          "paused": false,
+          "budgetRemainingTinybar": "70000000000",
+          "dailySpentTinybar": "30000000000",
+          "spentDay": "11",
+          "rules": [
+            {
+              "executed": 1,
+              "lastExecAt": "1000000",
+              "active": true
+            },
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "second tranche at interval boundary; stale heartbeat arms fallback but one swap per check",
+      "plan": "base",
+      "state": {
+        "paused": false,
+        "budgetRemainingTinybar": "70000000000",
+        "dailySpentTinybar": "30000000000",
+        "spentDay": "11",
+        "rules": [
+          {
+            "executed": 1,
+            "lastExecAt": "1000000",
+            "active": true
+          },
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          }
+        ]
+      },
+      "input": {
+        "now": "1003600",
+        "price": {
+          "valid": true,
+          "e8": "3800000"
+        },
+        "lastHeartbeat": "999000"
+      },
+      "expect": {
+        "action": {
+          "rule": "floor-040",
+          "tranche": 2,
+          "amountTinybar": "30000000000",
+          "minOutUsd6": "11286000"
+        },
+        "reasons": [
+          {
+            "rule": "floor-040",
+            "code": "EXECUTE"
+          },
+          {
+            "rule": "fallback-045",
+            "code": "SKIPPED_ONE_PER_CHECK"
+          }
+        ],
+        "state": {
+          "paused": false,
+          "budgetRemainingTinybar": "40000000000",
+          "dailySpentTinybar": "60000000000",
+          "spentDay": "11",
+          "rules": [
+            {
+              "executed": 2,
+              "lastExecAt": "1003600",
+              "active": true
+            },
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "recovery at or above stopAbove disarms the rule",
+      "plan": "base",
+      "state": {
+        "paused": false,
+        "budgetRemainingTinybar": "70000000000",
+        "dailySpentTinybar": "30000000000",
+        "spentDay": "11",
+        "rules": [
+          {
+            "executed": 1,
+            "lastExecAt": "1000000",
+            "active": true
+          },
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          }
+        ]
+      },
+      "input": {
+        "now": "1003600",
+        "price": {
+          "valid": true,
+          "e8": "4700000"
+        },
+        "lastHeartbeat": "1003600"
+      },
+      "expect": {
+        "action": null,
+        "reasons": [
+          {
+            "rule": "floor-040",
+            "code": "STOPPED_ABOVE"
+          },
+          {
+            "rule": "fallback-045",
+            "code": "HEARTBEAT_FRESH"
+          }
+        ],
+        "state": {
+          "paused": false,
+          "budgetRemainingTinybar": "70000000000",
+          "dailySpentTinybar": "30000000000",
+          "spentDay": "11",
+          "rules": [
+            {
+              "executed": 1,
+              "lastExecAt": "1000000",
+              "active": false
+            },
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "hysteresis: an armed rule keeps selling between trigger and stopAbove",
+      "plan": "base",
+      "state": {
+        "paused": false,
+        "budgetRemainingTinybar": "70000000000",
+        "dailySpentTinybar": "30000000000",
+        "spentDay": "11",
+        "rules": [
+          {
+            "executed": 1,
+            "lastExecAt": "1000000",
+            "active": true
+          },
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          }
+        ]
+      },
+      "input": {
+        "now": "1003600",
+        "price": {
+          "valid": true,
+          "e8": "4300000"
+        },
+        "lastHeartbeat": "1003600"
+      },
+      "expect": {
+        "action": {
+          "rule": "floor-040",
+          "tranche": 2,
+          "amountTinybar": "30000000000",
+          "minOutUsd6": "12771000"
+        },
+        "reasons": [
+          {
+            "rule": "floor-040",
+            "code": "EXECUTE"
+          },
+          {
+            "rule": "fallback-045",
+            "code": "HEARTBEAT_FRESH"
+          }
+        ],
+        "state": {
+          "paused": false,
+          "budgetRemainingTinybar": "40000000000",
+          "dailySpentTinybar": "60000000000",
+          "spentDay": "11",
+          "rules": [
+            {
+              "executed": 2,
+              "lastExecAt": "1003600",
+              "active": true
+            },
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a disarmed rule does not re-fire above its trigger",
+      "plan": "base",
+      "state": {
+        "paused": false,
+        "budgetRemainingTinybar": "70000000000",
+        "dailySpentTinybar": "30000000000",
+        "spentDay": "11",
+        "rules": [
+          {
+            "executed": 1,
+            "lastExecAt": "1000000",
+            "active": false
+          },
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          }
+        ]
+      },
+      "input": {
+        "now": "1003600",
+        "price": {
+          "valid": true,
+          "e8": "4300000"
+        },
+        "lastHeartbeat": "1003600"
+      },
+      "expect": {
+        "action": null,
+        "reasons": [
+          {
+            "rule": "floor-040",
+            "code": "NOT_TRIGGERED"
+          },
+          {
+            "rule": "fallback-045",
+            "code": "HEARTBEAT_FRESH"
+          }
+        ],
+        "state": {
+          "paused": false,
+          "budgetRemainingTinybar": "70000000000",
+          "dailySpentTinybar": "30000000000",
+          "spentDay": "11",
+          "rules": [
+            {
+              "executed": 1,
+              "lastExecAt": "1000000",
+              "active": false
+            },
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "all tranches done; new UTC day resets the daily counter",
+      "plan": "base",
+      "state": {
+        "paused": false,
+        "budgetRemainingTinybar": "10000000000",
+        "dailySpentTinybar": "90000000000",
+        "spentDay": "11",
+        "rules": [
+          {
+            "executed": 3,
+            "lastExecAt": "1000000",
+            "active": true
+          },
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          }
+        ]
+      },
+      "input": {
+        "now": "1100000",
+        "price": {
+          "valid": true,
+          "e8": "3000000"
+        },
+        "lastHeartbeat": "1100000"
+      },
+      "expect": {
+        "action": null,
+        "reasons": [
+          {
+            "rule": "floor-040",
+            "code": "DONE"
+          },
+          {
+            "rule": "fallback-045",
+            "code": "HEARTBEAT_FRESH"
+          }
+        ],
+        "state": {
+          "paused": false,
+          "budgetRemainingTinybar": "10000000000",
+          "dailySpentTinybar": "0",
+          "spentDay": "12",
+          "rules": [
+            {
+              "executed": 3,
+              "lastExecAt": "1000000",
+              "active": true
+            },
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "daily cap limits the tranche size",
+      "plan": "base",
+      "state": {
+        "paused": false,
+        "budgetRemainingTinybar": "100000000000",
+        "dailySpentTinybar": "90000000000",
+        "spentDay": "11",
+        "rules": [
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          },
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          }
+        ]
+      },
+      "input": {
+        "now": "1000000",
+        "price": {
+          "valid": true,
+          "e8": "3900000"
+        },
+        "lastHeartbeat": "999000"
+      },
+      "expect": {
+        "action": {
+          "rule": "floor-040",
+          "tranche": 1,
+          "amountTinybar": "10000000000",
+          "minOutUsd6": "3861000"
+        },
+        "reasons": [
+          {
+            "rule": "floor-040",
+            "code": "EXECUTE"
+          },
+          {
+            "rule": "fallback-045",
+            "code": "HEARTBEAT_FRESH"
+          }
+        ],
+        "state": {
+          "paused": false,
+          "budgetRemainingTinybar": "90000000000",
+          "dailySpentTinybar": "100000000000",
+          "spentDay": "11",
+          "rules": [
+            {
+              "executed": 1,
+              "lastExecAt": "1000000",
+              "active": true
+            },
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "daily cap reached: rule arms but cannot sell",
+      "plan": "base",
+      "state": {
+        "paused": false,
+        "budgetRemainingTinybar": "100000000000",
+        "dailySpentTinybar": "100000000000",
+        "spentDay": "11",
+        "rules": [
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          },
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          }
+        ]
+      },
+      "input": {
+        "now": "1000000",
+        "price": {
+          "valid": true,
+          "e8": "3900000"
+        },
+        "lastHeartbeat": "999000"
+      },
+      "expect": {
+        "action": null,
+        "reasons": [
+          {
+            "rule": "floor-040",
+            "code": "CAP_REACHED"
+          },
+          {
+            "rule": "fallback-045",
+            "code": "HEARTBEAT_FRESH"
+          }
+        ],
+        "state": {
+          "paused": false,
+          "budgetRemainingTinybar": "100000000000",
+          "dailySpentTinybar": "100000000000",
+          "spentDay": "11",
+          "rules": [
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": true
+            },
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "yesterday's spend does not count today",
+      "plan": "base",
+      "state": {
+        "paused": false,
+        "budgetRemainingTinybar": "100000000000",
+        "dailySpentTinybar": "100000000000",
+        "spentDay": "10",
+        "rules": [
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          },
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          }
+        ]
+      },
+      "input": {
+        "now": "1000000",
+        "price": {
+          "valid": true,
+          "e8": "3900000"
+        },
+        "lastHeartbeat": "999000"
+      },
+      "expect": {
+        "action": {
+          "rule": "floor-040",
+          "tranche": 1,
+          "amountTinybar": "30000000000",
+          "minOutUsd6": "11583000"
+        },
+        "reasons": [
+          {
+            "rule": "floor-040",
+            "code": "EXECUTE"
+          },
+          {
+            "rule": "fallback-045",
+            "code": "HEARTBEAT_FRESH"
+          }
+        ],
+        "state": {
+          "paused": false,
+          "budgetRemainingTinybar": "70000000000",
+          "dailySpentTinybar": "30000000000",
+          "spentDay": "11",
+          "rules": [
+            {
+              "executed": 1,
+              "lastExecAt": "1000000",
+              "active": true
+            },
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "plan budget exhausted",
+      "plan": "base",
+      "state": {
+        "paused": false,
+        "budgetRemainingTinybar": "0",
+        "dailySpentTinybar": "0",
+        "spentDay": "0",
+        "rules": [
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          },
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          }
+        ]
+      },
+      "input": {
+        "now": "1000000",
+        "price": {
+          "valid": true,
+          "e8": "3900000"
+        },
+        "lastHeartbeat": "999000"
+      },
+      "expect": {
+        "action": null,
+        "reasons": [
+          {
+            "rule": "floor-040",
+            "code": "BUDGET_EMPTY"
+          },
+          {
+            "rule": "fallback-045",
+            "code": "HEARTBEAT_FRESH"
+          }
+        ],
+        "state": {
+          "paused": false,
+          "budgetRemainingTinybar": "0",
+          "dailySpentTinybar": "0",
+          "spentDay": "11",
+          "rules": [
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": true
+            },
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "remaining budget smaller than a tranche",
+      "plan": "base",
+      "state": {
+        "paused": false,
+        "budgetRemainingTinybar": "5000000000",
+        "dailySpentTinybar": "0",
+        "spentDay": "0",
+        "rules": [
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          },
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          }
+        ]
+      },
+      "input": {
+        "now": "1000000",
+        "price": {
+          "valid": true,
+          "e8": "3900000"
+        },
+        "lastHeartbeat": "999000"
+      },
+      "expect": {
+        "action": {
+          "rule": "floor-040",
+          "tranche": 1,
+          "amountTinybar": "5000000000",
+          "minOutUsd6": "1930500"
+        },
+        "reasons": [
+          {
+            "rule": "floor-040",
+            "code": "EXECUTE"
+          },
+          {
+            "rule": "fallback-045",
+            "code": "HEARTBEAT_FRESH"
+          }
+        ],
+        "state": {
+          "paused": false,
+          "budgetRemainingTinybar": "0",
+          "dailySpentTinybar": "5000000000",
+          "spentDay": "11",
+          "rules": [
+            {
+              "executed": 1,
+              "lastExecAt": "1000000",
+              "active": true
+            },
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "paused plan does nothing and changes nothing",
+      "plan": "base",
+      "state": {
+        "paused": true,
+        "budgetRemainingTinybar": "100000000000",
+        "dailySpentTinybar": "0",
+        "spentDay": "0",
+        "rules": [
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          },
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          }
+        ]
+      },
+      "input": {
+        "now": "1000000",
+        "price": {
+          "valid": true,
+          "e8": "3000000"
+        },
+        "lastHeartbeat": "0"
+      },
+      "expect": {
+        "action": null,
+        "reasons": [
+          {
+            "rule": "floor-040",
+            "code": "PAUSED"
+          },
+          {
+            "rule": "fallback-045",
+            "code": "PAUSED"
+          }
+        ],
+        "state": {
+          "paused": true,
+          "budgetRemainingTinybar": "100000000000",
+          "dailySpentTinybar": "0",
+          "spentDay": "0",
+          "rules": [
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false
+            },
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "oracle guard rejected the price: nothing happens",
+      "plan": "base",
+      "state": {
+        "paused": false,
+        "budgetRemainingTinybar": "100000000000",
+        "dailySpentTinybar": "0",
+        "spentDay": "0",
+        "rules": [
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          },
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          }
+        ]
+      },
+      "input": {
+        "now": "1000000",
+        "price": {
+          "valid": false,
+          "e8": "0"
+        },
+        "lastHeartbeat": "0"
+      },
+      "expect": {
+        "action": null,
+        "reasons": [
+          {
+            "rule": "floor-040",
+            "code": "ORACLE_INVALID"
+          },
+          {
+            "rule": "fallback-045",
+            "code": "ORACLE_INVALID"
+          }
+        ],
+        "state": {
+          "paused": false,
+          "budgetRemainingTinybar": "100000000000",
+          "dailySpentTinybar": "0",
+          "spentDay": "0",
+          "rules": [
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false
+            },
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "agent silent: FALLBACK rule fires",
+      "plan": "base",
+      "state": {
+        "paused": false,
+        "budgetRemainingTinybar": "100000000000",
+        "dailySpentTinybar": "0",
+        "spentDay": "0",
+        "rules": [
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          },
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          }
+        ]
+      },
+      "input": {
+        "now": "1000000",
+        "price": {
+          "valid": true,
+          "e8": "4400000"
+        },
+        "lastHeartbeat": "996399"
+      },
+      "expect": {
+        "action": {
+          "rule": "fallback-045",
+          "tranche": 1,
+          "amountTinybar": "20000000000",
+          "minOutUsd6": "8712000"
+        },
+        "reasons": [
+          {
+            "rule": "floor-040",
+            "code": "NOT_TRIGGERED"
+          },
+          {
+            "rule": "fallback-045",
+            "code": "EXECUTE"
+          }
+        ],
+        "state": {
+          "paused": false,
+          "budgetRemainingTinybar": "80000000000",
+          "dailySpentTinybar": "20000000000",
+          "spentDay": "11",
+          "rules": [
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false
+            },
+            {
+              "executed": 1,
+              "lastExecAt": "1000000",
+              "active": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "heartbeat exactly at the timeout still counts as alive",
+      "plan": "base",
+      "state": {
+        "paused": false,
+        "budgetRemainingTinybar": "100000000000",
+        "dailySpentTinybar": "0",
+        "spentDay": "0",
+        "rules": [
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          },
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          }
+        ]
+      },
+      "input": {
+        "now": "1000000",
+        "price": {
+          "valid": true,
+          "e8": "4400000"
+        },
+        "lastHeartbeat": "996400"
+      },
+      "expect": {
+        "action": null,
+        "reasons": [
+          {
+            "rule": "floor-040",
+            "code": "NOT_TRIGGERED"
+          },
+          {
+            "rule": "fallback-045",
+            "code": "HEARTBEAT_FRESH"
+          }
+        ],
+        "state": {
+          "paused": false,
+          "budgetRemainingTinybar": "100000000000",
+          "dailySpentTinybar": "0",
+          "spentDay": "11",
+          "rules": [
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false
+            },
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "price exactly at the trigger fires",
+      "plan": "base",
+      "state": {
+        "paused": false,
+        "budgetRemainingTinybar": "100000000000",
+        "dailySpentTinybar": "0",
+        "spentDay": "0",
+        "rules": [
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          },
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          }
+        ]
+      },
+      "input": {
+        "now": "1000000",
+        "price": {
+          "valid": true,
+          "e8": "4000000"
+        },
+        "lastHeartbeat": "999000"
+      },
+      "expect": {
+        "action": {
+          "rule": "floor-040",
+          "tranche": 1,
+          "amountTinybar": "30000000000",
+          "minOutUsd6": "11880000"
+        },
+        "reasons": [
+          {
+            "rule": "floor-040",
+            "code": "EXECUTE"
+          },
+          {
+            "rule": "fallback-045",
+            "code": "HEARTBEAT_FRESH"
+          }
+        ],
+        "state": {
+          "paused": false,
+          "budgetRemainingTinybar": "70000000000",
+          "dailySpentTinybar": "30000000000",
+          "spentDay": "11",
+          "rules": [
+            {
+              "executed": 1,
+              "lastExecAt": "1000000",
+              "active": true
+            },
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "per-execution cap limits the tranche size",
+      "plan": "capped",
+      "state": {
+        "paused": false,
+        "budgetRemainingTinybar": "100000000000",
+        "dailySpentTinybar": "0",
+        "spentDay": "0",
+        "rules": [
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          },
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false
+          }
+        ]
+      },
+      "input": {
+        "now": "1000000",
+        "price": {
+          "valid": true,
+          "e8": "3900000"
+        },
+        "lastHeartbeat": "999000"
+      },
+      "expect": {
+        "action": {
+          "rule": "floor-040",
+          "tranche": 1,
+          "amountTinybar": "10000000000",
+          "minOutUsd6": "3861000"
+        },
+        "reasons": [
+          {
+            "rule": "floor-040",
+            "code": "EXECUTE"
+          },
+          {
+            "rule": "fallback-045",
+            "code": "HEARTBEAT_FRESH"
+          }
+        ],
+        "state": {
+          "paused": false,
+          "budgetRemainingTinybar": "90000000000",
+          "dailySpentTinybar": "10000000000",
+          "spentDay": "11",
+          "rules": [
+            {
+              "executed": 1,
+              "lastExecAt": "1000000",
+              "active": true
+            },
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

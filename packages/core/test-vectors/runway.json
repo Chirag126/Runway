@@ -1,0 +1,97 @@
+{
+  "description": "Integer runway maths. usd6 = 6-dec USD, tinybar, e8 price, milli-months.",
+  "value": [
+    {
+      "tinybar": "50000000000000",
+      "priceE8": "5000000",
+      "hbarValueUsd6": "25000000000"
+    },
+    {
+      "tinybar": "1",
+      "priceE8": "1",
+      "hbarValueUsd6": "0"
+    },
+    {
+      "tinybar": "100000000",
+      "priceE8": "4955188",
+      "hbarValueUsd6": "49551"
+    }
+  ],
+  "shock": [
+    {
+      "priceE8": "4955188",
+      "dropBps": 3000,
+      "expected": "3468631"
+    },
+    {
+      "priceE8": "5000000",
+      "dropBps": 10000,
+      "expected": "0"
+    }
+  ],
+  "scenarios": {
+    "holdings": {
+      "usd6": "10000000000",
+      "tinybar": "50000000000000"
+    },
+    "priceE8": "5000000",
+    "policyBurnUsd6": "5000000000",
+    "observedBurnUsd6": "6000000000",
+    "effectiveBurnUsd6": "6000000000",
+    "expected": [
+      {
+        "dropBps": 0,
+        "priceE8": "5000000",
+        "valueUsd6": "35000000000",
+        "runwayMilliMonths": "5833"
+      },
+      {
+        "dropBps": 1000,
+        "priceE8": "4500000",
+        "valueUsd6": "32500000000",
+        "runwayMilliMonths": "5416"
+      },
+      {
+        "dropBps": 3000,
+        "priceE8": "3500000",
+        "valueUsd6": "27500000000",
+        "runwayMilliMonths": "4583"
+      },
+      {
+        "dropBps": 5000,
+        "priceE8": "2500000",
+        "valueUsd6": "22500000000",
+        "runwayMilliMonths": "3750"
+      }
+    ]
+  },
+  "protected": {
+    "nowSec": 1800000000,
+    "minCashReserveUsd6": "2000000000",
+    "payments": [
+      {
+        "dueOffsetSec": 864000,
+        "amountUsd6": "3000000000"
+      },
+      {
+        "dueOffsetSec": 3456000,
+        "amountUsd6": "4000000000"
+      },
+      {
+        "dueOffsetSec": -86400,
+        "amountUsd6": "500000000"
+      }
+    ],
+    "expectedProtectedUsd6": "5500000000",
+    "shortfall": [
+      {
+        "usd6": "10000000000",
+        "expected": "0"
+      },
+      {
+        "usd6": "5000000000",
+        "expected": "500000000"
+      }
+    ]
+  }
+}

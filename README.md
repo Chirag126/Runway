@@ -11,7 +11,8 @@ of AI Agents with ENSv2". This README grows phase by phase. Contracts are unaudi
 | Phase | What | State |
 |---|---|---|
 | 1 | Monorepo, config, secret scan, network verification | done |
-| 2 | Treasury (2-of-3 threshold key), USDC association, HCS audit topics | in review |
+| 2 | Treasury (2-of-3 threshold key), USDC association, HCS audit topics | done |
+| 3 | Core: canonical JSON, the single hash function, policy/plan schemas, runway maths, rule evaluator + vectors | in review |
 
 ## Setup (Windows PowerShell)
 
@@ -35,7 +36,8 @@ pnpm hedera:hcs-test             # agent writes to HCS, read back from the mirro
 ```
 apps/        web, agent, example-seller, example-client   (from later phases)
 contracts/   Foundry project for Hedera contracts
-packages/    config (constants, env loader, deployments/<network>.json), hedera (mirror, keys, HCS, SDK wrappers)
+packages/    config (constants, env loader, deployments/<network>.json), hedera (mirror, keys, HCS, SDK wrappers),
+             core (canonical JSON + hash, policy, plan, runway maths, rule evaluator, test-vectors/)
 scripts/     verify-network, secret-scan, setup and deploy scripts
 docs/        EVIDENCE.md (sources and proofs), NOTES.md (decisions)
 ```
