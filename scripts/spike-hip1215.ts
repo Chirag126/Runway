@@ -4,15 +4,16 @@
 //   pnpm hedera:spike                       defaults: 2 ticks, 20 s apart, swap 1 HBAR on tick 2
 //   pnpm hedera:spike --token 0.0.x         swap into this token (must have a WHBAR V1 pool)
 //   pnpm hedera:spike --watch 0.0.x         only re-read results of an already deployed spike
-//   --max-fee-hbar 40  --deploy-gas 2000000  --gas 3000000 (per scheduled tick)  --fund 25
+//   --deploy-gas 2000000  --gas 3000000 (per scheduled tick)  --fund 25
 // Writes .verify/hip1215-spike.md (paste into docs/EVIDENCE.md).
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { ContractCreateTransaction, ContractExecuteTransaction, ContractId, FileAppendTransaction, FileCreateTransaction, Hbar } from "@hiero-ledger/sdk";
 import { ConfigError, hederaIdToEvmAddress, loadConfig } from "@runway/config";
 import { MirrorClient } from "@runway/hedera";
-import { createClient, executeOk, hashscanUrl, parseEcdsaPrivateKey } from "@runway/hedera/sdk";
-import { createPublicClient, decodeEventLog, encodeAbiParameters, encodeFunctionData, http, type Abi, type Address, type Hex } from "viem";
+import { hashscanUrl, parseEcdsaPrivateKey } from "@runway/hedera/sdk";
+import { createPublicClient, createWalletClient, decodeEventLog, http, type Abi, type Address, type Hex } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { hedera, hederaTestnet } from "viem/chains";
 import { loadRepoEnv, parseArgs, repoRoot } from "./lib/env.js";
 
 const pairAbi = [
@@ -65,10 +66,9 @@ async function main(): Promise<number> {
   const slippageBps = Number(args["slippage-bps"] ?? 500);
   const gas = Number(args.gas ?? 3_000_000);
   const fundHbar = Number(args.fund ?? 25);
-  // ContractCreate costs $1.00 (Hedera fee schedule), about 20 HBAR at $0.05/HBAR: above the SDK's
-  // default 20 HBAR cap. We set the cap per transaction (the SDK's client-wide setter rejects caps
-  // above 2^31 tinybar). It is a ceiling only; the actual fee is charged, and unused gas is refunded.
-  const maxFeeHbar = Number(args["max-fee-hbar"] ?? 40);
+  // Deployed through the JSON-RPC relay (EthereumTransaction): fees are gas only and unused gas is
+  // refunded (HIP-1249). The File Service upload path is avoided: its storage fee made FileCreate /
+  // FileAppend fail with INSUFFICIENT_TX_FEE at the SDK's default caps.
   const deployGas = Number(args["deploy-gas"] ?? 2_000_000);
 
   let contractId: string;
@@ -120,51 +120,49 @@ async function main(): Promise<number> {
     }
     console.log(`  swap output goes to Board-1 ${recipientId} (${assoc.associated ? "associated" : "auto-association"})`);
 
-    // ---- deploy ----
-    const client = createClient(cfg.network, env.OPERATOR_ID!, parseEcdsaPrivateKey(env.OPERATOR_PRIVATE_KEY!));
-    try {
-      const ctor = encodeAbiParameters(
-        [{ type: "address" }, { type: "address" }, { type: "address" }, { type: "address" }, { type: "uint256" }],
-        [router, whbar, tokenOut, recipient, BigInt(gas)],
-      );
-      console.log(`\nDeploying HssSwapSpike (funded with ${fundHbar} HBAR, gas ${deployGas}, fee cap ${maxFeeHbar} HBAR)…`);
-      // Upload the init code (hex text) to a file in 4 KB chunks, then create the contract from it.
-      const hexCode = artifact.bytecode.object.replace(/^0x/, "");
-      const fileCreate = new FileCreateTransaction()
-        .setKeys([client.operatorPublicKey!])
-        .setContents(hexCode.slice(0, 4096))
-        .setMaxTransactionFee(new Hbar(5));
-      const fileId = (await executeOk(fileCreate, client, "upload bytecode")).receipt.fileId!;
-      if (hexCode.length > 4096) {
-        const append = new FileAppendTransaction()
-          .setFileId(fileId)
-          .setContents(hexCode.slice(4096))
-          .setMaxChunks(40)
-          .setMaxTransactionFee(new Hbar(5));
-        await executeOk(append, client, "append bytecode");
-      }
-      console.log(`  bytecode file ${fileId.toString()} (${hexCode.length / 2} bytes)`);
-      const create = new ContractCreateTransaction()
-        .setBytecodeFileId(fileId)
-        .setConstructorParameters(Buffer.from(ctor.slice(2), "hex"))
-        .setGas(deployGas)
-        .setInitialBalance(new Hbar(fundHbar))
-        .setMaxTransactionFee(new Hbar(maxFeeHbar));
-      const receipt = (await executeOk(create, client, "create contract")).receipt;
-      contractId = receipt.contractId!.toString();
-      console.log(`  contract ${contractId}  ${hs("contract", contractId)}`);
-
-      const data = encodeFunctionData({ abi: artifact.abi, functionName: "start", args: [BigInt(interval), BigInt(ticks), BigInt(swapOnTick), swapTinybar, BigInt(slippageBps)] });
-      const tx = new ContractExecuteTransaction()
-        .setContractId(ContractId.fromString(contractId))
-        .setGas(1_000_000)
-        .setFunctionParameters(Buffer.from(data.slice(2), "hex"))
-        .setMaxTransactionFee(new Hbar(maxFeeHbar));
-      const r = await executeOk(tx, client, "start");
-      console.log(`  start(): ${ticks} ticks every ${interval}s, swap ${Number(swapTinybar) / 1e8} HBAR on tick ${swapOnTick}  ${hs("transaction", r.txId)}`);
-    } finally {
-      client.close();
+    // ---- deploy through the JSON-RPC relay, signed by the operator's ECDSA key ----
+    const raw = parseEcdsaPrivateKey(env.OPERATOR_PRIVATE_KEY!).toStringRaw().replace(/^0x/, "");
+    const account = privateKeyToAccount(`0x${raw}`);
+    const op = await mirror.getAccount(env.OPERATOR_ID!);
+    if (op?.evm_address?.toLowerCase() !== account.address.toLowerCase()) {
+      throw new Error(`OPERATOR_PRIVATE_KEY's EVM address ${account.address} is not the EVM alias of ${env.OPERATOR_ID} (${op?.evm_address})`);
     }
+    const chain = cfg.network === "testnet" ? hederaTestnet : hedera;
+    const wallet = createWalletClient({ account, chain, transport: http(net.hedera.jsonRpcUrl, { timeout: 60_000 }) });
+    const pub = createPublicClient({ chain, transport: http(net.hedera.jsonRpcUrl, { timeout: 60_000 }) });
+    const WEIBAR_PER_HBAR = 10n ** 18n; // the relay presents HBAR with 18 decimals; contracts see tinybar
+
+    console.log(`\nDeploying HssSwapSpike via ${net.hedera.jsonRpcUrl} (funded with ${fundHbar} HBAR, gas ${deployGas})…`);
+    const deployHash = await wallet.deployContract({
+      abi: artifact.abi,
+      bytecode: artifact.bytecode.object,
+      args: [router, whbar, tokenOut, recipient, BigInt(gas)],
+      value: BigInt(fundHbar) * WEIBAR_PER_HBAR,
+      gas: BigInt(deployGas),
+    });
+    const deployRcpt = await pub.waitForTransactionReceipt({ hash: deployHash, timeout: 120_000 });
+    if (deployRcpt.status !== "success" || !deployRcpt.contractAddress) throw new Error(`deploy failed: ${deployHash}`);
+    const address = deployRcpt.contractAddress;
+    let found: { contract_id: string } | null = null;
+    for (let i = 0; i < 20 && !found; i++) {
+      found = await mirror.get<{ contract_id: string }>(`/api/v1/contracts/${address}`);
+      if (!found) await sleep(3000);
+    }
+    if (!found) throw new Error(`contract ${address} not visible on the mirror node yet; re-run with --watch ${address}`);
+    contractId = found.contract_id;
+    console.log(`  contract ${contractId} (${address})  ${hs("contract", contractId)}`);
+    console.log(`  deploy tx ${deployHash}, gas used ${deployRcpt.gasUsed}`);
+
+    const startHash = await wallet.writeContract({
+      address,
+      abi: artifact.abi,
+      functionName: "start",
+      args: [BigInt(interval), BigInt(ticks), BigInt(swapOnTick), swapTinybar, BigInt(slippageBps)],
+      gas: 1_000_000n,
+    });
+    const startRcpt = await pub.waitForTransactionReceipt({ hash: startHash, timeout: 120_000 });
+    if (startRcpt.status !== "success") throw new Error(`start() failed: ${startHash}`);
+    console.log(`  start(): ${ticks} ticks every ${interval}s, swap ${Number(swapTinybar) / 1e8} HBAR on tick ${swapOnTick}  tx ${startHash}, gas used ${startRcpt.gasUsed}`);
   }
 
   // ---- watch the mirror node ----

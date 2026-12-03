@@ -13,11 +13,12 @@ Short, dated notes on decisions made while building. Newest first.
 - **Contracts have no dependencies:** no forge-std, no git submodules. `test/utils/Vm.sol` declares the four
   cheatcodes used. Tests etch a mock Schedule Service at `0x16b` and assert the HIP-1215 selectors against Hedera's
   docs table.
-- **Cost facts (docs.hedera.com, corrected):** unused gas is refunded 100% (HIP-1249), and the per-transaction gas
-  limit is 15M (HIP-185). So a generous limit costs nothing extra. `ContractCreate` is $1.00 in the fee schedule,
-  about 20 HBAR at $0.05/HBAR, which is above the SDK's 20 HBAR default cap. The spike sets the fee cap per
-  transaction: the SDK's client-wide setter rejects values above 2^31 tinybar (~21.47 HBAR) with a misleading
-  "must be non-negative" error. The spike records gas used per tick; Phase 7 derives "days of checks left" from it.
+- **Cost facts (from transaction records and docs):** unused gas is refunded 100% (HIP-1249); the per-transaction
+  gas limit is 15M (HIP-185). The spike's first deploys failed in the **File Service upload** (`FILECREATE` /
+  `FILEAPPEND` returned `INSUFFICIENT_TX_FEE` at 5 HBAR caps), not in `ContractCreate`: file storage fees for the
+  default ~90-day lifetime are high in HBAR at today's price. Contracts are now deployed through the JSON-RPC relay
+  (`EthereumTransaction`, viem, operator ECDSA key), where fees are gas only. Never diagnose a fee error without
+  reading the failed transaction's record.
 
 
 - **Tranche size = `trancheBps` of the plan's spendable HBAR** (treasury allowance or crisis escrow), snapshotted when a
