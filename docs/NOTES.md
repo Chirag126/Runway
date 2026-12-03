@@ -2,6 +2,20 @@
 
 Short, dated notes on decisions made while building. Newest first.
 
+## Phase 3b — evaluator semantics confirmed (2026-12-04)
+
+- **Tranche size = `trancheBps` of the plan's spendable HBAR** (treasury allowance or crisis escrow), snapshotted when a
+  rule arms and fixed for that armed cycle. It is cleared on disarm (stop level reached) and re-snapshotted on re-arm.
+  While the snapshot is 0 (nothing spendable), it is retried each check. Still capped by max-per-execution, the daily
+  cap, the remaining budget and the live balance. Works for any treasury size.
+- **Deepest trigger wins:** when several rules are eligible in one check, the one with the lowest `triggerBelowE8`
+  executes (ties: plan order). Others get `SKIPPED_ONE_PER_CHECK`. Still one swap per check.
+- **Heartbeat timeout comes from the ENS policy record `heartbeat-timeout`**, never hard-coded:
+  `checkPlanAgainstPolicy` rejects a plan whose `heartbeatTimeoutSec` differs from the policy, whose slippage exceeds
+  `max-slippage`, or whose `policyHash` is stale. The vectors use 1 h, the demo treasury uses minutes, and production
+  uses hours (the agent runs on Render free).
+- Vectors: 23 hand-computed cases.
+
 ## Phase 3 — core package (2026-12-04)
 
 - **One hash function.** `hashCanonical(value)` = keccak256 over RFC 8785 canonical JSON. Policy hashes, plan hashes

@@ -20,8 +20,12 @@ export const ruleSchema = z
     /** Once fired, keeps executing tranches until the price is at or above this; then re-arms. */
     stopAboveE8: positiveUintString,
     action: z.literal("SELL_HBAR_FOR_USDC"),
-    /** HBAR sold per tranche, tinybar. */
-    amountPerTrancheTinybar: positiveUintString,
+    /**
+     * Tranche size as basis points of the plan's spendable HBAR (treasury allowance or crisis
+     * escrow), snapshotted when the rule arms and fixed for that armed cycle. Scales with any
+     * treasury size; still capped by maxPerExecution, the daily cap and the remaining budget.
+     */
+    trancheBps: z.number().int().min(1).max(10_000),
     tranches: z.number().int().min(1).max(100),
     /** Minimum seconds between tranches of this rule. */
     intervalSec: seconds,
@@ -97,4 +101,25 @@ export function planHash(plan: unknown): Hex32 {
   const ev = evalPlanSchema.safeParse({ heartbeatTimeoutSec: parsed.heartbeatTimeoutSec, limits: parsed.limits, rules: parsed.rules });
   if (!ev.success) throw new Error(ev.error.issues.map((i) => i.message).join("; "));
   return hashCanonical(plan);
+}
+
+/**
+ * A plan may only be approved if it was compiled against the board's current policy:
+ * heartbeat timeout copied from the ENS `heartbeat-timeout` record (never hard-coded),
+ * slippage within `max-slippage`, and `policyHash` equal to the verified policy hash.
+ */
+export function checkPlanAgainstPolicy(
+  plan: Plan,
+  policy: { heartbeatTimeoutSec: number; maxSlippageBps: number },
+  policyHash: Hex32,
+): string[] {
+  const errors: string[] = [];
+  if (plan.heartbeatTimeoutSec !== policy.heartbeatTimeoutSec) {
+    errors.push(`heartbeatTimeoutSec ${plan.heartbeatTimeoutSec} differs from policy heartbeat-timeout ${policy.heartbeatTimeoutSec}`);
+  }
+  if (plan.limits.maxSlippageBps > policy.maxSlippageBps) {
+    errors.push(`maxSlippageBps ${plan.limits.maxSlippageBps} exceeds policy max-slippage ${policy.maxSlippageBps}`);
+  }
+  if (plan.policyHash !== policyHash) errors.push(`policyHash ${plan.policyHash} is not the current policy ${policyHash}`);
+  return errors;
 }

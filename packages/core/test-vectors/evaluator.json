@@ -1,5 +1,5 @@
 {
-  "description": "Shared vectors: packages/core evaluateCheck (TypeScript) and RunwayPlan.sol must both produce `expect` exactly. Amounts are decimal strings: tinybar, usd6, e8 prices; times are unix seconds.",
+  "description": "Shared vectors: packages/core evaluateCheck (TypeScript) and RunwayPlan.sol must both produce `expect` exactly. Amounts are decimal strings (tinybar, usd6, e8 prices); times are unix seconds. trancheBps is applied to balanceTinybar when a rule arms. heartbeatTimeoutSec is 3600 here; real plans copy it from the ENS policy record heartbeat-timeout.",
   "plans": {
     "base": {
       "heartbeatTimeoutSec": 3600,
@@ -15,7 +15,7 @@
           "triggerBelowE8": "4000000",
           "stopAboveE8": "4600000",
           "action": "SELL_HBAR_FOR_USDC",
-          "amountPerTrancheTinybar": "30000000000",
+          "trancheBps": 1000,
           "tranches": 3,
           "intervalSec": 3600
         },
@@ -25,7 +25,7 @@
           "triggerBelowE8": "4500000",
           "stopAboveE8": "5000000",
           "action": "SELL_HBAR_FOR_USDC",
-          "amountPerTrancheTinybar": "20000000000",
+          "trancheBps": 500,
           "tranches": 2,
           "intervalSec": 1800
         }
@@ -45,7 +45,7 @@
           "triggerBelowE8": "4000000",
           "stopAboveE8": "4600000",
           "action": "SELL_HBAR_FOR_USDC",
-          "amountPerTrancheTinybar": "30000000000",
+          "trancheBps": 1000,
           "tranches": 3,
           "intervalSec": 3600
         },
@@ -55,9 +55,39 @@
           "triggerBelowE8": "4500000",
           "stopAboveE8": "5000000",
           "action": "SELL_HBAR_FOR_USDC",
-          "amountPerTrancheTinybar": "20000000000",
+          "trancheBps": 500,
           "tranches": 2,
           "intervalSec": 1800
+        }
+      ]
+    },
+    "shallowFirst": {
+      "heartbeatTimeoutSec": 3600,
+      "limits": {
+        "maxPerExecutionTinybar": "50000000000",
+        "dailyCapTinybar": "100000000000",
+        "maxSlippageBps": 100
+      },
+      "rules": [
+        {
+          "id": "fallback-045",
+          "mode": "FALLBACK",
+          "triggerBelowE8": "4500000",
+          "stopAboveE8": "5000000",
+          "action": "SELL_HBAR_FOR_USDC",
+          "trancheBps": 500,
+          "tranches": 2,
+          "intervalSec": 1800
+        },
+        {
+          "id": "floor-040",
+          "mode": "ALWAYS",
+          "triggerBelowE8": "4000000",
+          "stopAboveE8": "4600000",
+          "action": "SELL_HBAR_FOR_USDC",
+          "trancheBps": 1000,
+          "tranches": 3,
+          "intervalSec": 3600
         }
       ]
     }
@@ -75,12 +105,14 @@
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           },
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           }
         ]
       },
@@ -90,7 +122,8 @@
           "valid": true,
           "e8": "4955188"
         },
-        "lastHeartbeat": "999000"
+        "lastHeartbeat": "999000",
+        "balanceTinybar": "300000000000"
       },
       "expect": {
         "action": null,
@@ -113,19 +146,21 @@
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
             },
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
             }
           ]
         }
       }
     },
     {
-      "name": "ALWAYS rule fires below trigger while agent is online",
+      "name": "ALWAYS rule arms, snapshots 10% of 3000 HBAR, sells 300 HBAR",
       "plan": "base",
       "state": {
         "paused": false,
@@ -136,12 +171,14 @@
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           },
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           }
         ]
       },
@@ -151,7 +188,8 @@
           "valid": true,
           "e8": "3900000"
         },
-        "lastHeartbeat": "999000"
+        "lastHeartbeat": "999000",
+        "balanceTinybar": "300000000000"
       },
       "expect": {
         "action": {
@@ -179,12 +217,14 @@
             {
               "executed": 1,
               "lastExecAt": "1000000",
-              "active": true
+              "active": true,
+              "trancheTinybar": "30000000000"
             },
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
             }
           ]
         }
@@ -202,12 +242,14 @@
           {
             "executed": 1,
             "lastExecAt": "1000000",
-            "active": true
+            "active": true,
+            "trancheTinybar": "30000000000"
           },
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           }
         ]
       },
@@ -217,7 +259,8 @@
           "valid": true,
           "e8": "3800000"
         },
-        "lastHeartbeat": "999000"
+        "lastHeartbeat": "999000",
+        "balanceTinybar": "270000000000"
       },
       "expect": {
         "action": null,
@@ -240,19 +283,21 @@
             {
               "executed": 1,
               "lastExecAt": "1000000",
-              "active": true
+              "active": true,
+              "trancheTinybar": "30000000000"
             },
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
             }
           ]
         }
       }
     },
     {
-      "name": "second tranche at interval boundary; stale heartbeat arms fallback but one swap per check",
+      "name": "both rules eligible: deeper trigger (floor 0.040) beats fallback 0.045; fallback snapshots 5% of 2700 HBAR",
       "plan": "base",
       "state": {
         "paused": false,
@@ -263,12 +308,14 @@
           {
             "executed": 1,
             "lastExecAt": "1000000",
-            "active": true
+            "active": true,
+            "trancheTinybar": "30000000000"
           },
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           }
         ]
       },
@@ -278,7 +325,8 @@
           "valid": true,
           "e8": "3800000"
         },
-        "lastHeartbeat": "999000"
+        "lastHeartbeat": "999000",
+        "balanceTinybar": "270000000000"
       },
       "expect": {
         "action": {
@@ -306,19 +354,92 @@
             {
               "executed": 2,
               "lastExecAt": "1003600",
-              "active": true
+              "active": true,
+              "trancheTinybar": "30000000000"
             },
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": true
+              "active": true,
+              "trancheTinybar": "13500000000"
             }
           ]
         }
       }
     },
     {
-      "name": "recovery at or above stopAbove disarms the rule",
+      "name": "deepest trigger wins even when listed second",
+      "plan": "shallowFirst",
+      "state": {
+        "paused": false,
+        "budgetRemainingTinybar": "100000000000",
+        "dailySpentTinybar": "0",
+        "spentDay": "0",
+        "rules": [
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false,
+            "trancheTinybar": "0"
+          },
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false,
+            "trancheTinybar": "0"
+          }
+        ]
+      },
+      "input": {
+        "now": "1000000",
+        "price": {
+          "valid": true,
+          "e8": "3900000"
+        },
+        "lastHeartbeat": "990000",
+        "balanceTinybar": "300000000000"
+      },
+      "expect": {
+        "action": {
+          "rule": "floor-040",
+          "tranche": 1,
+          "amountTinybar": "30000000000",
+          "minOutUsd6": "11583000"
+        },
+        "reasons": [
+          {
+            "rule": "fallback-045",
+            "code": "SKIPPED_ONE_PER_CHECK"
+          },
+          {
+            "rule": "floor-040",
+            "code": "EXECUTE"
+          }
+        ],
+        "state": {
+          "paused": false,
+          "budgetRemainingTinybar": "70000000000",
+          "dailySpentTinybar": "30000000000",
+          "spentDay": "11",
+          "rules": [
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": true,
+              "trancheTinybar": "15000000000"
+            },
+            {
+              "executed": 1,
+              "lastExecAt": "1000000",
+              "active": true,
+              "trancheTinybar": "30000000000"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "recovery at or above stopAbove disarms and clears the snapshot",
       "plan": "base",
       "state": {
         "paused": false,
@@ -329,12 +450,14 @@
           {
             "executed": 1,
             "lastExecAt": "1000000",
-            "active": true
+            "active": true,
+            "trancheTinybar": "30000000000"
           },
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           }
         ]
       },
@@ -344,7 +467,8 @@
           "valid": true,
           "e8": "4700000"
         },
-        "lastHeartbeat": "1003600"
+        "lastHeartbeat": "1003600",
+        "balanceTinybar": "270000000000"
       },
       "expect": {
         "action": null,
@@ -367,19 +491,21 @@
             {
               "executed": 1,
               "lastExecAt": "1000000",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
             },
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
             }
           ]
         }
       }
     },
     {
-      "name": "hysteresis: an armed rule keeps selling between trigger and stopAbove",
+      "name": "hysteresis: armed rule keeps its snapshot (300 HBAR) although 10% of the balance is now 270",
       "plan": "base",
       "state": {
         "paused": false,
@@ -390,12 +516,14 @@
           {
             "executed": 1,
             "lastExecAt": "1000000",
-            "active": true
+            "active": true,
+            "trancheTinybar": "30000000000"
           },
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           }
         ]
       },
@@ -405,7 +533,8 @@
           "valid": true,
           "e8": "4300000"
         },
-        "lastHeartbeat": "1003600"
+        "lastHeartbeat": "1003600",
+        "balanceTinybar": "270000000000"
       },
       "expect": {
         "action": {
@@ -433,12 +562,85 @@
             {
               "executed": 2,
               "lastExecAt": "1003600",
-              "active": true
+              "active": true,
+              "trancheTinybar": "30000000000"
             },
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "re-armed rule takes a new snapshot: 10% of 2700 HBAR = 270 HBAR",
+      "plan": "base",
+      "state": {
+        "paused": false,
+        "budgetRemainingTinybar": "70000000000",
+        "dailySpentTinybar": "30000000000",
+        "spentDay": "11",
+        "rules": [
+          {
+            "executed": 1,
+            "lastExecAt": "1000000",
+            "active": false,
+            "trancheTinybar": "0"
+          },
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false,
+            "trancheTinybar": "0"
+          }
+        ]
+      },
+      "input": {
+        "now": "1003600",
+        "price": {
+          "valid": true,
+          "e8": "3900000"
+        },
+        "lastHeartbeat": "1003600",
+        "balanceTinybar": "270000000000"
+      },
+      "expect": {
+        "action": {
+          "rule": "floor-040",
+          "tranche": 2,
+          "amountTinybar": "27000000000",
+          "minOutUsd6": "10424700"
+        },
+        "reasons": [
+          {
+            "rule": "floor-040",
+            "code": "EXECUTE"
+          },
+          {
+            "rule": "fallback-045",
+            "code": "HEARTBEAT_FRESH"
+          }
+        ],
+        "state": {
+          "paused": false,
+          "budgetRemainingTinybar": "43000000000",
+          "dailySpentTinybar": "57000000000",
+          "spentDay": "11",
+          "rules": [
+            {
+              "executed": 2,
+              "lastExecAt": "1003600",
+              "active": true,
+              "trancheTinybar": "27000000000"
+            },
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false,
+              "trancheTinybar": "0"
             }
           ]
         }
@@ -456,12 +658,14 @@
           {
             "executed": 1,
             "lastExecAt": "1000000",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           },
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           }
         ]
       },
@@ -471,7 +675,8 @@
           "valid": true,
           "e8": "4300000"
         },
-        "lastHeartbeat": "1003600"
+        "lastHeartbeat": "1003600",
+        "balanceTinybar": "270000000000"
       },
       "expect": {
         "action": null,
@@ -494,12 +699,14 @@
             {
               "executed": 1,
               "lastExecAt": "1000000",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
             },
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
             }
           ]
         }
@@ -517,12 +724,14 @@
           {
             "executed": 3,
             "lastExecAt": "1000000",
-            "active": true
+            "active": true,
+            "trancheTinybar": "30000000000"
           },
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           }
         ]
       },
@@ -532,7 +741,8 @@
           "valid": true,
           "e8": "3000000"
         },
-        "lastHeartbeat": "1100000"
+        "lastHeartbeat": "1100000",
+        "balanceTinybar": "300000000000"
       },
       "expect": {
         "action": null,
@@ -555,12 +765,14 @@
             {
               "executed": 3,
               "lastExecAt": "1000000",
-              "active": true
+              "active": true,
+              "trancheTinybar": "30000000000"
             },
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
             }
           ]
         }
@@ -578,12 +790,14 @@
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           },
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           }
         ]
       },
@@ -593,7 +807,8 @@
           "valid": true,
           "e8": "3900000"
         },
-        "lastHeartbeat": "999000"
+        "lastHeartbeat": "999000",
+        "balanceTinybar": "300000000000"
       },
       "expect": {
         "action": {
@@ -621,19 +836,21 @@
             {
               "executed": 1,
               "lastExecAt": "1000000",
-              "active": true
+              "active": true,
+              "trancheTinybar": "30000000000"
             },
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
             }
           ]
         }
       }
     },
     {
-      "name": "daily cap reached: rule arms but cannot sell",
+      "name": "daily cap reached: rule arms and snapshots but cannot sell",
       "plan": "base",
       "state": {
         "paused": false,
@@ -644,12 +861,14 @@
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           },
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           }
         ]
       },
@@ -659,7 +878,8 @@
           "valid": true,
           "e8": "3900000"
         },
-        "lastHeartbeat": "999000"
+        "lastHeartbeat": "999000",
+        "balanceTinybar": "300000000000"
       },
       "expect": {
         "action": null,
@@ -682,12 +902,14 @@
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": true
+              "active": true,
+              "trancheTinybar": "30000000000"
             },
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
             }
           ]
         }
@@ -705,12 +927,14 @@
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           },
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           }
         ]
       },
@@ -720,7 +944,8 @@
           "valid": true,
           "e8": "3900000"
         },
-        "lastHeartbeat": "999000"
+        "lastHeartbeat": "999000",
+        "balanceTinybar": "300000000000"
       },
       "expect": {
         "action": {
@@ -748,12 +973,14 @@
             {
               "executed": 1,
               "lastExecAt": "1000000",
-              "active": true
+              "active": true,
+              "trancheTinybar": "30000000000"
             },
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
             }
           ]
         }
@@ -771,12 +998,14 @@
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           },
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           }
         ]
       },
@@ -786,7 +1015,8 @@
           "valid": true,
           "e8": "3900000"
         },
-        "lastHeartbeat": "999000"
+        "lastHeartbeat": "999000",
+        "balanceTinybar": "300000000000"
       },
       "expect": {
         "action": null,
@@ -809,19 +1039,21 @@
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": true
+              "active": true,
+              "trancheTinybar": "30000000000"
             },
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
             }
           ]
         }
       }
     },
     {
-      "name": "remaining budget smaller than a tranche",
+      "name": "remaining budget smaller than the tranche",
       "plan": "base",
       "state": {
         "paused": false,
@@ -832,12 +1064,14 @@
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           },
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           }
         ]
       },
@@ -847,7 +1081,8 @@
           "valid": true,
           "e8": "3900000"
         },
-        "lastHeartbeat": "999000"
+        "lastHeartbeat": "999000",
+        "balanceTinybar": "300000000000"
       },
       "expect": {
         "action": {
@@ -875,12 +1110,151 @@
             {
               "executed": 1,
               "lastExecAt": "1000000",
-              "active": true
+              "active": true,
+              "trancheTinybar": "30000000000"
             },
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "spendable balance shrank below the snapshot: sell what is there",
+      "plan": "base",
+      "state": {
+        "paused": false,
+        "budgetRemainingTinybar": "70000000000",
+        "dailySpentTinybar": "30000000000",
+        "spentDay": "11",
+        "rules": [
+          {
+            "executed": 1,
+            "lastExecAt": "1000000",
+            "active": true,
+            "trancheTinybar": "30000000000"
+          },
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false,
+            "trancheTinybar": "0"
+          }
+        ]
+      },
+      "input": {
+        "now": "1003600",
+        "price": {
+          "valid": true,
+          "e8": "3800000"
+        },
+        "lastHeartbeat": "1003600",
+        "balanceTinybar": "10000000000"
+      },
+      "expect": {
+        "action": {
+          "rule": "floor-040",
+          "tranche": 2,
+          "amountTinybar": "10000000000",
+          "minOutUsd6": "3762000"
+        },
+        "reasons": [
+          {
+            "rule": "floor-040",
+            "code": "EXECUTE"
+          },
+          {
+            "rule": "fallback-045",
+            "code": "HEARTBEAT_FRESH"
+          }
+        ],
+        "state": {
+          "paused": false,
+          "budgetRemainingTinybar": "60000000000",
+          "dailySpentTinybar": "40000000000",
+          "spentDay": "11",
+          "rules": [
+            {
+              "executed": 2,
+              "lastExecAt": "1003600",
+              "active": true,
+              "trancheTinybar": "30000000000"
+            },
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false,
+              "trancheTinybar": "0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "no spendable HBAR: rule arms, snapshot stays 0 and is retried next check",
+      "plan": "base",
+      "state": {
+        "paused": false,
+        "budgetRemainingTinybar": "100000000000",
+        "dailySpentTinybar": "0",
+        "spentDay": "0",
+        "rules": [
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false,
+            "trancheTinybar": "0"
+          },
+          {
+            "executed": 0,
+            "lastExecAt": "0",
+            "active": false,
+            "trancheTinybar": "0"
+          }
+        ]
+      },
+      "input": {
+        "now": "1000000",
+        "price": {
+          "valid": true,
+          "e8": "3900000"
+        },
+        "lastHeartbeat": "999000",
+        "balanceTinybar": "0"
+      },
+      "expect": {
+        "action": null,
+        "reasons": [
+          {
+            "rule": "floor-040",
+            "code": "NO_BALANCE"
+          },
+          {
+            "rule": "fallback-045",
+            "code": "HEARTBEAT_FRESH"
+          }
+        ],
+        "state": {
+          "paused": false,
+          "budgetRemainingTinybar": "100000000000",
+          "dailySpentTinybar": "0",
+          "spentDay": "11",
+          "rules": [
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": true,
+              "trancheTinybar": "0"
+            },
+            {
+              "executed": 0,
+              "lastExecAt": "0",
+              "active": false,
+              "trancheTinybar": "0"
             }
           ]
         }
@@ -898,12 +1272,14 @@
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           },
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           }
         ]
       },
@@ -913,7 +1289,8 @@
           "valid": true,
           "e8": "3000000"
         },
-        "lastHeartbeat": "0"
+        "lastHeartbeat": "0",
+        "balanceTinybar": "300000000000"
       },
       "expect": {
         "action": null,
@@ -936,12 +1313,14 @@
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
             },
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
             }
           ]
         }
@@ -959,12 +1338,14 @@
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           },
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           }
         ]
       },
@@ -974,7 +1355,8 @@
           "valid": false,
           "e8": "0"
         },
-        "lastHeartbeat": "0"
+        "lastHeartbeat": "0",
+        "balanceTinybar": "300000000000"
       },
       "expect": {
         "action": null,
@@ -997,19 +1379,21 @@
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
             },
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
             }
           ]
         }
       }
     },
     {
-      "name": "agent silent: FALLBACK rule fires",
+      "name": "agent silent longer than heartbeat-timeout: FALLBACK rule sells 5% (150 HBAR)",
       "plan": "base",
       "state": {
         "paused": false,
@@ -1020,12 +1404,14 @@
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           },
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           }
         ]
       },
@@ -1035,14 +1421,15 @@
           "valid": true,
           "e8": "4400000"
         },
-        "lastHeartbeat": "996399"
+        "lastHeartbeat": "996399",
+        "balanceTinybar": "300000000000"
       },
       "expect": {
         "action": {
           "rule": "fallback-045",
           "tranche": 1,
-          "amountTinybar": "20000000000",
-          "minOutUsd6": "8712000"
+          "amountTinybar": "15000000000",
+          "minOutUsd6": "6534000"
         },
         "reasons": [
           {
@@ -1056,19 +1443,21 @@
         ],
         "state": {
           "paused": false,
-          "budgetRemainingTinybar": "80000000000",
-          "dailySpentTinybar": "20000000000",
+          "budgetRemainingTinybar": "85000000000",
+          "dailySpentTinybar": "15000000000",
           "spentDay": "11",
           "rules": [
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
             },
             {
               "executed": 1,
               "lastExecAt": "1000000",
-              "active": true
+              "active": true,
+              "trancheTinybar": "15000000000"
             }
           ]
         }
@@ -1086,12 +1475,14 @@
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           },
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           }
         ]
       },
@@ -1101,7 +1492,8 @@
           "valid": true,
           "e8": "4400000"
         },
-        "lastHeartbeat": "996400"
+        "lastHeartbeat": "996400",
+        "balanceTinybar": "300000000000"
       },
       "expect": {
         "action": null,
@@ -1124,12 +1516,14 @@
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
             },
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
             }
           ]
         }
@@ -1147,12 +1541,14 @@
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           },
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           }
         ]
       },
@@ -1162,7 +1558,8 @@
           "valid": true,
           "e8": "4000000"
         },
-        "lastHeartbeat": "999000"
+        "lastHeartbeat": "999000",
+        "balanceTinybar": "300000000000"
       },
       "expect": {
         "action": {
@@ -1190,12 +1587,14 @@
             {
               "executed": 1,
               "lastExecAt": "1000000",
-              "active": true
+              "active": true,
+              "trancheTinybar": "30000000000"
             },
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
             }
           ]
         }
@@ -1213,12 +1612,14 @@
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           },
           {
             "executed": 0,
             "lastExecAt": "0",
-            "active": false
+            "active": false,
+            "trancheTinybar": "0"
           }
         ]
       },
@@ -1228,7 +1629,8 @@
           "valid": true,
           "e8": "3900000"
         },
-        "lastHeartbeat": "999000"
+        "lastHeartbeat": "999000",
+        "balanceTinybar": "300000000000"
       },
       "expect": {
         "action": {
@@ -1256,12 +1658,14 @@
             {
               "executed": 1,
               "lastExecAt": "1000000",
-              "active": true
+              "active": true,
+              "trancheTinybar": "30000000000"
             },
             {
               "executed": 0,
               "lastExecAt": "0",
-              "active": false
+              "active": false,
+              "trancheTinybar": "0"
             }
           ]
         }
