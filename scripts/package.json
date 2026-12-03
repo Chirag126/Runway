@@ -9,11 +9,15 @@
     "hcs:roundtrip": "tsx hcs-roundtrip.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --import tsx --test \"verify/**/*.test.ts\"",
-    "spike:hip1215": "tsx spike-hip1215.ts"
+    "spike:hip1215": "tsx spike-hip1215.ts",
+    "dex:seed": "tsx seed-pool.ts",
+    "dex:quote": "tsx dex-quote.ts",
+    "dex:swap": "tsx dex-swap.ts"
   },
   "dependencies": {
     "@hiero-ledger/sdk": "^2.87.0",
     "@runway/config": "workspace:*",
+    "@runway/dex": "workspace:*",
     "@runway/hedera": "workspace:*",
     "viem": "^2.38.0"
   },

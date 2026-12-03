@@ -12,7 +12,9 @@ of AI Agents with ENSv2". This README grows phase by phase. Contracts are unaudi
 |---|---|---|
 | 1 | Monorepo, config, secret scan, network verification | done |
 | 2 | Treasury (2-of-3 threshold key), USDC association, HCS audit topics | done |
-| 3 | Core: canonical JSON, the single hash function, policy/plan schemas, runway maths, rule evaluator + vectors | in review |
+| 3 | Core: canonical JSON, the single hash function, policy/plan schemas, runway maths, rule evaluator + vectors | done |
+| 4 | HIP-1215 spike | scheduling and execution proven; revert inside tick() under investigation |
+| 5 | SaucerSwap pool seeding and DEX adapter (quotes, impact, splitting, guarded swap) | in review |
 
 ## Setup (Windows PowerShell)
 
@@ -29,6 +31,10 @@ pnpm verify:network     # read-only checks of every external dependency
 pnpm hedera:setup --dry-run      # preview treasury + topic creation
 pnpm hedera:setup                # create them (idempotent, resumable)
 pnpm hedera:hcs-test             # agent writes to HCS, read back from the mirror node
+pnpm dex:seed --dry-run          # pool creation fee, amounts, balances
+pnpm dex:seed --usdc 20          # seed WHBAR/USDC on SaucerSwap V1 at the oracle price
+pnpm dex:quote                   # router quote must equal reserve maths
+pnpm dex:swap --hbar 1           # guarded swap, output to the treasury
 ```
 
 ## Repository layout

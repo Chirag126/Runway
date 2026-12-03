@@ -83,7 +83,16 @@ Filled from `packages/config/deployments/testnet.json` and the script output.
 | Topic runway.governance | | |
 | HCS round-trip message | | |
 
-## 4. Verify runs
+## 4. Phase 5 proofs (testnet)
+
+| Item | Value | Link |
+|---|---|---|
+| Seeded WHBAR/USDC V1 pair | | |
+| Seed tx / price vs oracle | | |
+| Live quote test (router == reserve maths) | | |
+| Manual swap HBAR -> USDC paid to the treasury | | |
+
+## 5. Verify runs
 
 Run `pnpm verify:network` twice and paste `.verify/testnet-latest.md` below each time.
 

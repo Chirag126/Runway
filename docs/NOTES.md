@@ -2,6 +2,29 @@
 
 Short, dated notes on decisions made while building. Newest first.
 
+## Phase 5 — pool and DEX adapter (2026-12-04)
+
+- **`@runway/dex` has no dependencies.** Hand-rolled ABI encoding with every selector checked against
+  `keccak256(signature)` from `@runway/core`; `eth_call` is injected, so the whole package is unit-tested.
+- **V1 maths** equal SaucerSwap's router: `out = in·997·rOut / (rIn·1000 + in·997)` (0.30% fee). The adapter refuses
+  to quote if the router's `getAmountsOut` and the reserve maths differ by even 1 unit. V2 quotes go through
+  `QuoterV2.quoteExactInput` (path = token|fee(3 bytes)|token); tiers without a pool are skipped.
+- **Guarded swap** (the TS twin of SwapGuard.sol, Phase 6): allowlisted router and tokens; recipient must be the
+  treasury; `minOut` from the **oracle** minus max slippage; refuses if the pool quote is already below that minOut.
+- **Splitting:** each child is limited to half the max slippage in price impact (`in ≤ rIn·s/(1−s)`), spaced in time,
+  with the remainder distributed and caps flagged. Honest limit: without arbitrage between children (testnet),
+  splitting does not reduce total impact.
+- **Pool seeding** (`pnpm dex:seed`): `addLiquidityETHNewPool` with value = HBAR + `pairCreateFee()` converted from
+  tinycents via the mirror exchange rate (excess refunded), after an ERC-20-facade `approve` of USDC to the router.
+  Seeded at the Chainlink price; refuses on a stale oracle; idempotent.
+- **Depth matters:** a 10 USDC / ~200 HBAR pool takes ~4.8% impact for 10 HBAR (simulation). Seed with as much testnet
+  USDC as available, and size demo tranches to stay within the policy slippage.
+- Transactions are sent through the JSON-RPC relay with the operator's ECDSA key (`scripts/lib/evm.ts`), like the
+  spike.
+- **Spike status:** the HashScan screenshot shows the scheduled call executed `tick()` on 0.0.11718884 (scheduled:
+  true, fee 0.0435 HBAR) and returned `CONTRACT_REVERT_EXECUTED`. Scheduling and execution work; the revert inside
+  `tick()` is to be read from HashScan's Result tab and fixed before RunwayPlan (Phase 7).
+
 ## Phase 4 — HIP-1215 spike (2026-12-04)
 
 - `HssSwapSpike.sol` proves self-scheduling plus a SaucerSwap swap in the scheduled call, in RunwayPlan's order:
