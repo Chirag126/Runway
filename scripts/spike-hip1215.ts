@@ -4,7 +4,7 @@
 //   pnpm hedera:spike                       defaults: 2 ticks, 20 s apart, swap 1 HBAR on tick 2
 //   pnpm hedera:spike --token 0.0.x         swap into this token (must have a WHBAR V1 pool)
 //   pnpm hedera:spike --watch 0.0.x         only re-read results of an already deployed spike
-//   --deploy-gas 2000000  --gas 3000000 (per scheduled tick)  --fund 25
+//   --deploy-gas 2000000  --start-gas 6000000  --gas 5000000 (per scheduled tick)  --fund 25
 // Writes .verify/hip1215-spike.md (paste into docs/EVIDENCE.md).
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
@@ -64,7 +64,11 @@ async function main(): Promise<number> {
   const swapOnTick = Number(args["swap-on-tick"] ?? 2);
   const swapTinybar = BigInt(Math.round(Number(args["swap-hbar"] ?? 1) * 1e8));
   const slippageBps = Number(args["slippage-bps"] ?? 500);
-  const gas = Number(args.gas ?? 3_000_000);
+  // Creating a schedule is paid in gas by the caller: on testnet the scheduleCall used all of
+  // 846k gas and failed with INSUFFICIENT_GAS (mirror call trace). Unused gas is refunded, so
+  // budgets are generous; the contract reports the measured cost in Scheduled.scheduleGasUsed.
+  const gas = Number(args.gas ?? 5_000_000); // gas limit of each scheduled tick
+  const startGas = Number(args["start-gas"] ?? 6_000_000);
   const fundHbar = Number(args.fund ?? 25);
   // Deployed through the JSON-RPC relay (EthereumTransaction): fees are gas only and unused gas is
   // refunded (HIP-1249). The File Service upload path is avoided: its storage fee made FileCreate /
@@ -158,7 +162,7 @@ async function main(): Promise<number> {
       abi: artifact.abi,
       functionName: "start",
       args: [BigInt(interval), BigInt(ticks), BigInt(swapOnTick), swapTinybar, BigInt(slippageBps)],
-      gas: 1_000_000n,
+      gas: BigInt(startGas),
     });
     const startRcpt = await pub.waitForTransactionReceipt({ hash: startHash, timeout: 120_000 });
     if (startRcpt.status !== "success") throw new Error(`start() failed: ${startHash}`);
@@ -179,7 +183,12 @@ async function main(): Promise<number> {
         const ev = decodeEventLog({ abi: artifact.abi, data: log.data, topics: log.topics as [Hex, ...Hex[]] });
         const a = ev.args as unknown as Record<string, unknown>;
         seen.set(key, { name: ev.eventName ?? "?", args: a, timestamp: log.timestamp, tx: log.transaction_hash });
-        console.log(`  ${log.timestamp}  ${ev.eventName}  ${JSON.stringify(a, (_k, v) => (typeof v === "bigint" ? v.toString() : v))}`);
+        const shown = { ...a };
+        if (typeof shown.reason === "string" && shown.reason !== "0x") {
+          const ascii = Buffer.from(String(shown.reason).slice(2), "hex").toString("latin1");
+          if (/^[\x20-\x7e]+$/.test(ascii)) shown.reason = `${shown.reason} ("${ascii}")`;
+        }
+        console.log(`  ${log.timestamp}  ${ev.eventName}  ${JSON.stringify(shown, (_k, v) => (typeof v === "bigint" ? v.toString() : v))}`);
       } catch {
         /* not ours */
       }
@@ -200,6 +209,7 @@ async function main(): Promise<number> {
 
   const rows: string[] = [];
   for (const s of scheduled) {
+    rows.push(`| scheduleCall gas for tick ${s.args.tick} | ${s.args.scheduleGasUsed} gas | measured inside the contract | |`);
     const scheduleId = evmToId(String(s.args.scheduleAddress));
     const sched = await mirror.get<{ executed_timestamp: string | null; consensus_timestamp: string }>(`/api/v1/schedules/${scheduleId}`);
     rows.push(`| schedule for tick ${s.args.tick} | ${scheduleId} | created ${sched?.consensus_timestamp ?? "?"}, executed ${sched?.executed_timestamp ?? "not yet"} | ${hs("schedule", scheduleId)} |`);
