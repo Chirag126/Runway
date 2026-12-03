@@ -48,6 +48,6 @@ export async function executeOk(tx: Transaction, client: Client, label: string):
   return { txId: resp.transactionId.toString(), receipt };
 }
 
-export function hashscanUrl(base: string, kind: "account" | "topic" | "transaction" | "token" | "contract", id: string): string {
+export function hashscanUrl(base: string, kind: "account" | "topic" | "transaction" | "token" | "contract" | "schedule", id: string): string {
   return `${base}/${kind}/${id}`;
 }
