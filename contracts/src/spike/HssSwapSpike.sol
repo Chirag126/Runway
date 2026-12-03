@@ -29,8 +29,8 @@ contract HssSwapSpike {
     uint256 public nextTickAt;
     address public pendingSchedule;
 
-    event Scheduled(uint256 indexed tick, uint256 desiredSecond, uint256 expirySecond, address scheduleAddress);
-    event ScheduleFailed(uint256 indexed tick, int64 responseCode, string why);
+    event Scheduled(uint256 indexed tick, uint256 desiredSecond, uint256 expirySecond, address scheduleAddress, uint256 scheduleGasUsed);
+    event ScheduleFailed(uint256 indexed tick, int64 responseCode, string why, bytes reason, uint256 scheduleGasUsed);
     event TickExecuted(uint256 indexed tick, address sender, uint256 timestamp, uint256 expectedAt);
     event SwapAttempt(uint256 indexed tick, bool ok, uint256 amountIn, uint256 amountOut, uint256 minOut, bytes reason);
 
@@ -116,22 +116,25 @@ contract HssSwapSpike {
         (bool found, uint256 expiry) = _findCapacity(desired);
         if (!found) {
             ticksLeft = 0;
-            emit ScheduleFailed(nextTick, 0, "no capacity");
+            emit ScheduleFailed(nextTick, 0, "no capacity", "", 0);
             return;
         }
         bytes memory callData = abi.encodeWithSelector(this.tick.selector);
+        uint256 g0 = gasleft();
         try HSS.scheduleCall(address(this), expiry, gasLimit, 0, callData) returns (int64 rc, address sched) {
+            uint256 used = g0 - gasleft();
             if (rc != HederaResponse.SUCCESS || sched == address(0)) {
                 ticksLeft = 0;
-                emit ScheduleFailed(nextTick, rc, "scheduleCall rejected");
+                emit ScheduleFailed(nextTick, rc, "scheduleCall rejected", "", used);
                 return;
             }
             pendingSchedule = sched;
             nextTickAt = expiry;
-            emit Scheduled(nextTick, desired, expiry, sched);
-        } catch (bytes memory) {
+            emit Scheduled(nextTick, desired, expiry, sched, used);
+        } catch (bytes memory reason) {
             ticksLeft = 0;
-            emit ScheduleFailed(nextTick, 0, "scheduleCall reverted");
+            // e.g. "INSUFFICIENT_GAS" as ASCII bytes: scheduling is paid in gas
+            emit ScheduleFailed(nextTick, 0, "scheduleCall reverted", reason, g0 - gasleft());
         }
     }
 

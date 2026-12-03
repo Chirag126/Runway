@@ -17,7 +17,7 @@
     "contracts:build": "forge build --root contracts",
     "hedera:setup": "pnpm build && pnpm --filter @runway/scripts setup:treasury",
     "hedera:hcs-test": "pnpm build && pnpm --filter @runway/scripts hcs:roundtrip",
-    "hedera:spike": "pnpm build && pnpm --filter @runway/scripts spike:hip1215",
+    "hedera:spike": "pnpm build && forge build --root contracts && pnpm --filter @runway/scripts spike:hip1215",
     "contracts:test": "forge test --root contracts -vv"
   },
   "devDependencies": {
