@@ -3,7 +3,8 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createPublicClient, http, type Address } from "viem";
 import { mainnet, sepolia } from "viem/chains";
-import { hederaIdToEvmAddress, type RunwayConfig } from "@runway/config";
+import { hederaIdToEvmAddress, loadDeployment, TOPIC_NAMES, type RunwayConfig } from "@runway/config";
+import { checkTreasury, MirrorClient } from "@runway/hedera";
 import {
   decodeLatestRoundData,
   decodeString,
@@ -419,4 +420,35 @@ export async function checkNpm(repoRoot: string, out: CheckResult[]) {
       return { status: ok ? "pass" : "warn", detail: `pinned ${range}, latest ${latest}` };
     }, core ? "fail" : "warn");
   }
+}
+
+// ---------- Treasury and HCS topics (from deployments/<network>.json) ----------
+
+export async function checkDeployment(cfg: Cfg, out: CheckResult[]) {
+  const G = "Treasury and HCS";
+  const d = loadDeployment(cfg.network);
+  const e = cfg.env as Record<string, string | undefined>;
+  if (!d.treasury) {
+    out.push({ group: G, name: "treasury", status: "pending", detail: "not created yet: run pnpm hedera:setup" });
+    return;
+  }
+  const boardIds = [e.BOARD1_ID, e.BOARD2_ID, e.BOARD3_ID].filter((x): x is string => !!x);
+  if (boardIds.length !== d.treasury.members.length || !e.AGENT_ID) {
+    out.push({ group: G, name: "treasury", status: "pending", detail: "set BOARD1..3_ID and AGENT_ID in .env to check the treasury" });
+    return;
+  }
+  await guard(out, { group: G, name: "treasury and topics" }, async () => {
+    const checks = await checkTreasury(new MirrorClient(cfg.constants.hedera.mirrorUrl), {
+      treasuryId: d.treasury!.id,
+      threshold: d.treasury!.threshold,
+      boardIds,
+      usdcTokenId: cfg.constants.tokens.usdc.id,
+      agentId: e.AGENT_ID!,
+      topics: Object.fromEntries(TOPIC_NAMES.map((n) => [n, d.topics?.[n]?.id])),
+    });
+    // Expand into individual rows; this wrapper row reports the count.
+    for (const c of checks) out.push({ group: G, name: c.name, status: c.status, detail: c.detail });
+    const failed = checks.filter((c) => c.status === "fail").length;
+    return { status: failed ? "fail" : "pass", detail: `${checks.length - failed}/${checks.length} checks pass` };
+  });
 }

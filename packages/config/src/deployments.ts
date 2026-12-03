@@ -1,0 +1,51 @@
+// Public IDs of what our setup scripts created on each network (treasury, topics, later contracts).
+// Committed to the repo so every service and reviewer reads the same values. No secrets here.
+import { readFileSync, writeFileSync } from "node:fs";
+import { z } from "zod";
+import { NETWORK_NAMES, type NetworkName } from "./networks.js";
+
+export const TOPIC_NAMES = ["decisions", "plans", "governance"] as const;
+export type TopicNameConfig = (typeof TOPIC_NAMES)[number];
+
+const hederaId = z.string().regex(/^\d+\.\d+\.\d+$/);
+const txId = z.string().regex(/^\d+\.\d+\.\d+@\d+\.\d+(\/\d+)?$/, "expected a Hedera transaction ID like 0.0.5@1700000000.000000000");
+const iso = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/);
+
+const created = z.object({ id: hederaId, tx: txId, at: iso });
+
+export const deploymentSchema = z.object({
+  network: z.enum(NETWORK_NAMES),
+  treasury: created
+    .extend({
+      threshold: z.number().int().positive(),
+      /** Board account IDs whose ECDSA keys form the threshold key, in creation order. */
+      members: z.array(hederaId).min(1),
+    })
+    .optional(),
+  usdcAssociation: z.object({ tokenId: hederaId, tx: txId, at: iso }).optional(),
+  topics: z
+    .object({
+      decisions: created.optional(),
+      plans: created.optional(),
+      governance: created.optional(),
+    })
+    .optional(),
+});
+
+export type Deployment = z.infer<typeof deploymentSchema>;
+
+export function deploymentPath(network: NetworkName): URL {
+  return new URL(`../deployments/${network}.json`, import.meta.url);
+}
+
+export function loadDeployment(network: NetworkName): Deployment {
+  const raw = JSON.parse(readFileSync(deploymentPath(network), "utf8")) as unknown;
+  const d = deploymentSchema.parse(raw);
+  if (d.network !== network) throw new Error(`deployments/${network}.json says network ${d.network}`);
+  return d;
+}
+
+export function saveDeployment(d: Deployment): void {
+  const valid = deploymentSchema.parse(d);
+  writeFileSync(deploymentPath(valid.network), JSON.stringify(valid, null, 2) + "\n");
+}

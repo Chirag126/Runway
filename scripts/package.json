@@ -5,11 +5,15 @@
   "type": "module",
   "scripts": {
     "verify": "tsx verify-network.ts",
+    "setup:treasury": "tsx setup-treasury.ts",
+    "hcs:roundtrip": "tsx hcs-roundtrip.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --import tsx --test \"verify/**/*.test.ts\""
   },
   "dependencies": {
+    "@hiero-ledger/sdk": "^2.87.0",
     "@runway/config": "workspace:*",
+    "@runway/hedera": "workspace:*",
     "viem": "^2.38.0"
   },
   "devDependencies": {

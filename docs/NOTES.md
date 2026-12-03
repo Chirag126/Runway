@@ -2,6 +2,27 @@
 
 Short, dated notes on decisions made while building. Newest first.
 
+## Phase 2 — treasury and HCS (2026-12-04)
+
+- **`@runway/hedera`:** the root export is SDK-free (mirror client, protobuf `Key` decoder, HCS envelope, treasury
+  checks), so the web app can import it later without bundling the SDK. SDK wrappers live at `@runway/hedera/sdk`
+  (`@hiero-ledger/sdk`).
+- **Treasury key from the mirror node:** the setup script reads each board account's ECDSA public key from the mirror
+  node and builds a 2-of-3 `KeyList`. No board key is needed to create the account. It refuses to run if a board
+  account's EVM alias doesn't match `BOARDn_EVM`.
+- **Two board signatures** are needed for the USDC association and for the topics' admin key. The script uses any two
+  of `BOARD1..3_PRIVATE_KEY` from the local `.env` (scripts role only, never on Render) and checks each against the
+  mirror key before signing.
+- **Topics:** submit key = agent (only Runway can write the audit trail); admin key = board 2-of-3 (only the board can
+  rotate the agent's key or delete a topic). Memos `runway.<name> (<network>)`.
+- **HCS format:** `runway.hcs/1` envelope (network, topic, type, idempotency id, UTC ts, agent, policyHash, planHash,
+  payload). Each type is only allowed on its topic. Messages are capped at 1024 bytes (one chunk), so readers never
+  reassemble. Large content goes to ENS and HCS carries its hash. `selftest` is a labelled connectivity type.
+- **Deployments file:** public IDs go to `packages/config/deployments/<network>.json` after every step. Re-runs skip
+  existing items after checking them on the mirror node, and never create a second treasury silently.
+- **Key comparison without the SDK:** the mirror returns complex keys as protobuf hex. `keys.ts` decodes them
+  (tested byte for byte), and `checkTreasury` compares threshold and members order-insensitively.
+
 ## Phase 1 — monorepo, config, verify (2026-12-03)
 
 - **Monorepo:** pnpm workspaces (`apps/*`, `packages/*`, `scripts`), TypeScript strict on a shared
