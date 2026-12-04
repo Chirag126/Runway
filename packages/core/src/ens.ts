@@ -35,8 +35,8 @@ export const COIN_TYPE_ETH = 60n;
  */
 export const REPORT_KEYS = ["report.status", "report.runway", "report.last-check", "report.last-action", "report.updated"] as const;
 export type ReportKey = (typeof REPORT_KEYS)[number];
-/** The data-demand board: what the agent currently wants to buy (x402), one key per product (Phase 15). */
-export const BUY_KEYS = ["buy.hbar-volatility"] as const;
+/** The data market on ENS: demand per product (Phase 15), the latest news digest and the competing sellers' scores (Phase 20a). */
+export const BUY_KEYS = ["buy.hbar-volatility", "buy.hbar-news", "buy.sellers"] as const;
 /** The planner's draft: plan hash, compact plan JSON, stress report and diff vs the deployed plan (Phase 16). */
 export const PLAN_KEYS = ["plan.draft-hash", "plan.draft", "plan.stress", "plan.diff"] as const;
 /** Every key the agent may write. */

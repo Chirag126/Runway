@@ -29,6 +29,7 @@
     "plan": "pnpm build && pnpm --filter @runway/scripts plan",
     "ens:setup": "pnpm build && pnpm --filter @runway/scripts ens:setup",
     "ens:live": "pnpm build && pnpm --filter @runway/scripts ens:live",
+    "agent:id": "pnpm build && pnpm --filter @runway/scripts agent:id",
     "ens:check": "pnpm build && pnpm --filter @runway/scripts ens:check",
     "ens:identity": "pnpm build && pnpm --filter @runway/scripts ens:identity",
     "agent:audit": "pnpm build && pnpm --filter @runway/scripts agent:audit",

@@ -5,6 +5,8 @@ import type { HcsEnvelope } from "@runway/hedera";
 import { readingFromPayload } from "./engine/cycle.js";
 import type { PastReading } from "./engine/price.js";
 import type { Receipt } from "./data/budget.js";
+import type { NewsSignal } from "./data/news.js";
+import type { SellerReceipt } from "./data/sellers.js";
 import type { VolSignal } from "./data/signal.js";
 
 export interface AgentState {
@@ -21,10 +23,14 @@ export interface AgentState {
   receipts: Receipt[];
   /** newest purchased signal (numbers only, as logged) */
   latestSignal: VolSignal | null;
+  /** newest purchased news numbers (news category) */
+  latestNews: NewsSignal | null;
+  /** per-seller outcomes, for seller scores */
+  sellerReceipts: SellerReceipt[];
 }
 
 export function emptyState(): AgentState {
-  return { done: new Set(), lastHeartbeatBucket: new Map(), cursor: new Map(), messages: 0, readings: [], receipts: [], latestSignal: null };
+  return { done: new Set(), lastHeartbeatBucket: new Map(), cursor: new Map(), messages: 0, readings: [], receipts: [], latestSignal: null, latestNews: null, sellerReceipts: [] };
 }
 
 export interface LoggedMessage {
@@ -66,12 +72,30 @@ export function addReading(s: AgentState, payload: Record<string, unknown>): voi
   if (s.readings.length > 10) s.readings.splice(0, s.readings.length - 10);
 }
 
-/** Record a purchase-receipt: its USD cost for the budget and its (already validated) signal. */
+/**
+ * Record a purchase-receipt: its USD cost for the budget, its (already validated) numbers, and the seller's outcome.
+ * Phase-15 receipts have no `product` field: they are volatility purchases.
+ */
 export function addReceipt(s: AgentState, payload: Record<string, unknown>): void {
-  const p = payload as { at?: unknown; amountUsd6?: unknown; signal?: unknown };
+  const p = payload as { at?: unknown; amountUsd6?: unknown; signal?: unknown; news?: unknown; product?: unknown; seller?: unknown; extraction?: unknown; injectionStripped?: unknown; latencyMs?: unknown };
   if (typeof p.at === "number" && typeof p.amountUsd6 === "string" && /^\d+$/.test(p.amountUsd6)) s.receipts.push({ at: p.at, amountUsd6: BigInt(p.amountUsd6) });
   const sig = p.signal as VolSignal | undefined;
   if (sig && typeof sig.asOf === "number" && typeof sig.dailyVolBps === "number" && typeof sig.validForSec === "number") {
     if (!s.latestSignal || sig.asOf >= s.latestSignal.asOf) s.latestSignal = sig;
+  }
+  const news = p.news as NewsSignal | undefined;
+  if (news && typeof news.asOf === "number" && typeof news.riskBps === "number" && typeof news.validForSec === "number") {
+    if (!s.latestNews || news.asOf >= s.latestNews.asOf) s.latestNews = news;
+  }
+  if (typeof p.seller === "string" && typeof p.at === "number") {
+    s.sellerReceipts.push({
+      seller: p.seller,
+      product: typeof p.product === "string" ? p.product : "hbar-volatility",
+      at: p.at,
+      ok: p.extraction === "ok",
+      injection: p.injectionStripped === true,
+      value: sig && typeof sig.dailyVolBps === "number" ? sig.dailyVolBps : null,
+      latencyMs: typeof p.latencyMs === "number" ? p.latencyMs : null,
+    });
   }
 }

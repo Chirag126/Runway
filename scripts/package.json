@@ -24,7 +24,8 @@
     "swap": "tsx swap.ts",
     "dex:align": "tsx dex-align.ts",
     "plan:approve": "tsx plan-approve.ts",
-    "ens:live": "tsx ens-live.ts"
+    "ens:live": "tsx ens-live.ts",
+    "agent:id": "tsx agent-id.ts"
   },
   "dependencies": {
     "@hiero-ledger/sdk": "^2.87.0",

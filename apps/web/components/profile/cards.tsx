@@ -7,7 +7,7 @@ import { ago, fmtHbar, fmtUsd6, short } from "@/lib/format";
 import { etherscan, ensApp, hashscan, mirrorMessage } from "@/lib/links";
 import { checksLeftDays, runwayMatch, shockResponse, SWAP_TYPES } from "@/lib/profile";
 import { webConfig } from "@/lib/server/config";
-import { getCcip, getComputedRunway, getExecutions, getPlanDetail } from "@/lib/server/profile-data";
+import { getCcip, getComputedRunway, getExecutions, getMarket, getPlanDetail } from "@/lib/server/profile-data";
 
 const now = () => Math.floor(Date.now() / 1000);
 const links = () => {
@@ -220,6 +220,56 @@ export async function ChecksLeftCard() {
       <p className="mt-2 text-xs">
         <Ext href={hashscan(L.hs, "contract", p.id)}>RunwayPlan {p.id}</Ext>
       </p>
+    </StatusCard>
+  );
+}
+
+/** Data market (competing x402 sellers, live news) and the agent's identity (HCS-14 UAID, ERC-8004, ENSIP-25). */
+export async function MarketCard() {
+  const v = await getMarket();
+  const L = links();
+  const c = webConfig();
+  const title = "Data market and agent identity";
+  if (v.state !== "ok") return <NotOk title={title} value={v} />;
+  const m = v.data;
+  const linked = !!m.ensip25?.value;
+  return (
+    <StatusCard title={title} badge={linked ? <Badge>ENSIP-25 linked</Badge> : <Badge variant="outline">identity not linked yet</Badge>}>
+      <p className="text-xs text-muted-foreground">Competing x402 sellers, scored by the agent (ENS buy.sellers)</p>
+      {m.sellers ? (
+        Object.entries(m.sellers).map(([name, s]) => (
+          <Row key={name} label={name}>{`score ${s.score} · ${s.buys} buys${s.injections ? ` · ${s.injections} injection` : ""}${s.last !== null ? ` · vol ${s.last} bps` : ""}`}</Row>
+        ))
+      ) : (
+        <p className="text-sm text-muted-foreground">No seller scores yet.</p>
+      )}
+      <p className="mt-3 text-xs text-muted-foreground">Live news (ENS buy.hbar-news)</p>
+      {m.news ? (
+        <>
+          <Row label="Articles (24 h)">{m.news.articles}</Row>
+          <Row label="Sentiment">{`${(m.news.sentimentBps / 100).toFixed(1)}%`}</Row>
+          <Row label="Extra stress">{`${m.news.riskBps / 100}%`}</Row>
+          <Row label="As of">{ago(m.news.asOf, now())}</Row>
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">No news digest bought yet.</p>
+      )}
+      <div className="mt-3 space-y-1 border-t pt-3 text-xs text-muted-foreground">
+        <p className="break-all">HCS-14 UAID: <span className="font-mono text-foreground">{m.uaid || "(not published)"}</span></p>
+        {m.erc8004 ? (
+          <p>
+            ERC-8004 agent <Ext href={etherscan(L.chain, "tx", m.erc8004.tx)}>#{m.erc8004.agentId}</Ext> in{" "}
+            <Ext href={etherscan(L.chain, "address", m.erc8004.registry)}>{short(m.erc8004.registry)}</Ext>, owned by the agent{" "}
+            <Ext href={etherscan(L.chain, "address", m.erc8004.owner)}>{short(m.erc8004.owner)}</Ext>
+          </p>
+        ) : (
+          <p>ERC-8004 registration: not yet (pnpm agent:id)</p>
+        )}
+        {m.ensip25 ? <p className="break-all">{`${c.ensName} ${m.ensip25.key} = ${m.ensip25.value || "(unset)"}`}</p> : null}
+        <p>
+          <Ext href="/api/agent/registration.json">registration file</Ext>
+        </p>
+      </div>
     </StatusCard>
   );
 }

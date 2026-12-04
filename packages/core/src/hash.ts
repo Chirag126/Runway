@@ -1,6 +1,7 @@
 // THE hash function of Runway. Policy hashes, plan hashes, HCS references and the hash the plan
 // contract is activated with all come from `hashCanonical`. A repo test fails if any other source
 // file computes keccak/sha hashes on its own (Solidity's native keccak256 excepted).
+import { createHash } from "node:crypto";
 import { canonicalize } from "./canonical.js";
 import { sponge256 } from "./keccak.js";
 
@@ -40,4 +41,9 @@ export function namehash(name: string): Hex32 {
     node = Buffer.from(keccak256(buf).slice(2), "hex");
   }
   return toHex(node);
+}
+
+/** SHA-384 of raw bytes (HCS-14 UAID AID target hashes its canonical JSON with SHA-384). */
+export function sha384(data: Uint8Array | string): Uint8Array {
+  return new Uint8Array(createHash("sha384").update(typeof data === "string" ? new TextEncoder().encode(data) : data).digest());
 }

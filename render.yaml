@@ -2,6 +2,7 @@
 # are set in the Render dashboard (Environment tab) and stay there.
 #   runway-web    Next.js app; the CCIP-Read gateway is a route handler of this service (Phase 18).
 #   runway-agent  stateless agent with /health, kept awake by an external pinger (Phase 12).
+#   runway-seller x402 data sellers (two competing volatility sellers + live news), payees only, no keys (Phase 20a).
 services:
   - type: web
     name: runway-web
@@ -72,4 +73,32 @@ services:
         sync: false
       # Optional. Without it ENS reads/writes use the public Sepolia RPC from packages/config.
       - key: SEPOLIA_RPC_URL
+        sync: false
+      # Phase 20a data market: two competing volatility sellers and a live-news seller (runway-seller URLs).
+      - key: DATA_SELLER_URL
+        sync: false
+      - key: DATA_SELLER_B_URL
+        sync: false
+      - key: DATA_NEWS_URL
+        sync: false
+
+  - type: web
+    name: runway-seller
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: corepack enable && pnpm install --no-frozen-lockfile && pnpm --filter "@runway/seller..." build
+    startCommand: pnpm --filter @runway/seller start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NETWORK
+        value: testnet
+      # Payees only (public account ids). The x402 exact scheme needs no seller key: the facilitator settles.
+      - key: SELLER_ID
+        sync: false
+      - key: SELLER_B_ID
         sync: false

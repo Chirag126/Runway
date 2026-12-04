@@ -164,3 +164,41 @@ export function getExecutions(): Promise<Loaded<ExecutionItem[]>> {
     return out.length ? ok(out) : empty("No executions logged yet");
   });
 }
+
+export interface MarketView {
+  sellers: Record<string, { score: number; buys: number; ok: number; injections: number; last: number | null }> | null;
+  news: { articles: number; sentimentBps: number; riskBps: number; asOf: number; seller: string } | null;
+  uaid: string;
+  erc8004: { agentId: string; registry: string; chainId: number; owner: string; tx: string } | null;
+  ensip25: { key: string; value: string } | null;
+}
+/** The data market and the agent's identity, read from ENS (and the committed deployment record). */
+export function getMarket(): Promise<Loaded<MarketView>> {
+  const c = webConfig();
+  return load("market", 30_000, "ENS data market", async () => {
+    const rd = ensReader({ rpcUrl: c.ensRpcUrl, universalResolver: c.constants.ens.universalResolverProxy as Address });
+    const id = c.deployment?.agentIdentity;
+    const { agentRegistrationKey } = await import("@runway/ens");
+    const key = id?.erc8004 ? agentRegistrationKey(BigInt(id.erc8004.chainId), id.erc8004.registry, id.erc8004.agentId) : null;
+    const [sellers, news, uaid, linked] = await Promise.all([
+      rd.text(c.ensName, "buy.sellers").catch(() => ""),
+      rd.text(c.ensName, "buy.hbar-news").catch(() => ""),
+      rd.text(c.ensName, "uaid").catch(() => ""),
+      key ? rd.text(c.ensName, key).catch(() => "") : Promise.resolve(""),
+    ]);
+    const j = <T>(s: string): T | null => {
+      try {
+        return s ? (JSON.parse(s) as T) : null;
+      } catch {
+        return null;
+      }
+    };
+    return ok({
+      sellers: j<{ sellers: MarketView["sellers"] }>(sellers)?.sellers ?? null,
+      news: j<MarketView["news"]>(news),
+      uaid,
+      erc8004: id?.erc8004 ? { agentId: id.erc8004.agentId, registry: id.erc8004.registry, chainId: id.erc8004.chainId, owner: id.erc8004.owner, tx: id.erc8004.tx } : null,
+      ensip25: key ? { key, value: linked } : null,
+    });
+  });
+}

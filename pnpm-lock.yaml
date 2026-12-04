@@ -72,6 +72,9 @@ importers:
       '@runway/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@runway/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@x402/core':
         specifier: ~2.33.0
         version: 2.33.0

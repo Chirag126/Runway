@@ -328,3 +328,16 @@ test("commit-to-execute: approval needs equal hashes everywhere; a mismatched ha
   assert.equal(liveEquality(h, other).equal, false);
   assert.equal(liveEquality("", "").equal, false, "two empty values are not an approval");
 });
+
+test("HCS-14 UAID (AID target): base58 of SHA-384 over sorted canonical JSON, params in spec order", async () => {
+  const { base58, aidCanonical, uaidAid, runwayAgentUaid } = await import("./identity.js");
+  assert.equal(base58(new Uint8Array([0, 0, 1])), "112");
+  assert.equal(base58(new TextEncoder().encode("hello world")), "StV1DL6CwTryKyV");
+  const input = { registry: " ACME ", name: " Support ", version: "1.0.0", protocol: "A2A", nativeId: "acme.example", skills: [17, 0] };
+  assert.equal(aidCanonical(input), '{"name":"Support","nativeId":"acme.example","protocol":"a2a","registry":"acme","skills":[0,17],"version":"1.0.0"}');
+  const u = uaidAid(input, { uid: "support" });
+  assert.match(u, /^uaid:aid:[1-9A-HJ-NP-Za-km-z]{60,66};uid=support;registry=acme;proto=a2a;nativeId=acme\.example$/);
+  assert.equal(uaidAid({ ...input, skills: [0, 17] }, { uid: "support" }), u, "skills order does not matter");
+  const r = runwayAgentUaid({ network: "testnet", agentId: "0.0.11713608", ensName: "runwayagent.eth" });
+  assert.match(r.uaid, /;uid=0\.0\.11713608;registry=runway;proto=erc-8004;nativeId=hedera:testnet:0\.0\.11713608;domain=runwayagent\.eth$/);
+});

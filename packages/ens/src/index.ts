@@ -13,3 +13,4 @@ export * from "./signers.js";
 export const HEDERA_CHAIN_ID = { mainnet: 295n, testnet: 296n } as const;
 export * from "./ccip.js";
 export * from "./ccip-gateway.js";
+export * from "./ensip25.js";

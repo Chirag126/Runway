@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@runway/config": "workspace:*",
+    "@runway/core": "workspace:*",
     "@x402/core": "~2.33.0",
     "@x402/express": "~2.33.0",
     "@x402/hedera": "~2.33.0",

@@ -3,7 +3,7 @@
 // every execution on HCS. All of it is read from Hedera and ENS; the page is correct while the agent is down.
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ExecutionsCard, HashCheckCard, RunwayCard, ShockCard } from "@/components/profile/cards";
+import { ExecutionsCard, HashCheckCard, MarketCard, RunwayCard, ShockCard } from "@/components/profile/cards";
 import { CardSkeleton } from "@/components/status/card-shell";
 import { BoardCard, PolicyCard } from "@/components/status/cards";
 import { Ext } from "@/components/status/ext";
@@ -69,9 +69,12 @@ export default async function Profile({ params }: Params) {
           <BoardCard />
         </Suspense>
       </section>
-      <section className="mt-4" aria-label="Executions">
+      <section className="mt-4 grid gap-4 lg:grid-cols-2" aria-label="Executions and data market">
         <Suspense fallback={<CardSkeleton title="Executions (HCS)" />}>
           <ExecutionsCard limit={20} />
+        </Suspense>
+        <Suspense fallback={<CardSkeleton title="Data market and agent identity" />}>
+          <MarketCard />
         </Suspense>
       </section>
       <p className="mt-6 text-xs text-muted-foreground">
