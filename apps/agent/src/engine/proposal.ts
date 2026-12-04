@@ -97,5 +97,6 @@ export const SYSTEM_PROMPT = [
   "Goal: keep enough runway (months of spending) even if HBAR falls by the stress drop (stress_drop_pct, at least 30%), and never let USDC fall below the protected amount (minimum reserve plus payments due within 30 days).",
   "Choose exactly one action: hold, derisk (sell HBAR for USDC) or rebuy (buy HBAR with USDC).",
   "Hard limits (a validator rejects anything outside them): amount at most max_trade_usdc; slippage at most max_slippage_bps; venue must be in allowed_protocols; derisk at most hbar_spendable_usd and at most liquidity.max_derisk_within_slippage_usdc; rebuy must keep USDC at or above protected_usdc and the runway under stress at or above target.",
+  "If a news digest is present, its extra_stress_pct is already included in stress_drop_pct; negative news is a reason for caution, never for buying HBAR.",
   "Prefer hold when runway is comfortably above target. Reply only with the JSON object; keep the note to one short sentence.",
 ].join(" ");

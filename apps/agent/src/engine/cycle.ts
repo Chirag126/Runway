@@ -11,7 +11,8 @@ export type { TreasuryObservation } from "@runway/core";
 
 export type Proposer = (context: unknown) => Promise<LlmOutcome>;
 
-export async function runCycle(policy: Policy, t: TreasuryObservation, history: readonly PastReading[], nowSec: number, propose: Proposer | null, stressBps?: number): Promise<Decision> {
+/** `extra`: number-only context from purchased data (e.g. the news digest), added to the model's prompt. */
+export async function runCycle(policy: Policy, t: TreasuryObservation, history: readonly PastReading[], nowSec: number, propose: Proposer | null, stressBps?: number, extra: Record<string, unknown> = {}): Promise<Decision> {
   // Same function as the CCIP-Read gateway and the public profile; the agent adds its HCS price history.
   const { price, view } = liveRunway(policy, t, nowSec, history, stressBps);
   const ctx: EngineContext = { nowSec, policy, holdings: t.holdings, price, view, pool: t.pool, minHbarTinybar: GAS_RESERVE_TINYBAR };
@@ -20,7 +21,7 @@ export async function runCycle(policy: Policy, t: TreasuryObservation, history: 
     const spendable = price.ok ? spendableHbarUsd6(ctx, price.priceE8) : 0n;
     try {
       const liq = price.ok ? liquidityCapUsd6(ctx, price.priceE8) : null;
-      llm = await propose(promptContext(policy, t.holdings, price, view, spendable, !!t.pool, nowSec, liq));
+      llm = await propose({ ...promptContext(policy, t.holdings, price, view, spendable, !!t.pool, nowSec, liq), ...extra });
     } catch (e) {
       llm = { kind: "error", error: e instanceof Error ? e.message.slice(0, 80) : "unknown" };
     }

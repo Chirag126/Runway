@@ -12,3 +12,4 @@ export * from "./commit.js";
 export * from "./price.js";
 export * from "./burn.js";
 export * from "./live.js";
+export * from "./identity.js";

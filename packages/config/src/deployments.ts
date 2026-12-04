@@ -107,6 +107,14 @@ export const deploymentSchema = z.object({
         .optional(),
     })
     .optional(),
+  /** Phase 20a: the agent's portable identity: HCS-14 UAID, ERC-8004 registration (Sepolia), ENSIP-25 link. */
+  agentIdentity: z
+    .object({
+      uaid: z.string(),
+      erc8004: z.object({ chainId: z.number().int(), registry: z.string(), agentId: z.string(), owner: z.string(), agentURI: z.string(), tx: z.string(), at: iso }).optional(),
+      ensip25: z.object({ name: z.string(), key: z.string(), tx: z.string(), at: iso }).optional(),
+    })
+    .optional(),
   topics: z
     .object({
       decisions: created.optional(),

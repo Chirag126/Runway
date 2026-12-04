@@ -70,6 +70,14 @@ export const ENV_SCHEMAS = {
   AGENT_HEALTH_URL: url,
   /** x402 data seller the agent may buy from (Phase 15); unset = no purchases. */
   DATA_SELLER_URL: url,
+  /** A second, competing seller of the same volatility product; the agent scores both and buys the better value. */
+  DATA_SELLER_B_URL: url,
+  /** x402 live-news product (news category); its risk level raises the decision's stress, never lowers it. */
+  DATA_NEWS_URL: url,
+  /** Second seller agent hosted by the example seller service (its own payee and price). Unset: seller B off. */
+  SELLER_B_ID: hederaId,
+  SELLER_B_PRICE_TINYBAR: z.string().regex(/^[1-9]\d{0,12}$/, "expected tinybar as a positive integer"),
+  SELLER_NEWS_PRICE_TINYBAR: z.string().regex(/^[1-9]\d{0,12}$/, "expected tinybar as a positive integer"),
   /** Price the example seller charges per request, tinybar (default 10000000 = 0.1 HBAR). */
   SELLER_PRICE_TINYBAR: z.string().regex(/^[1-9]\d{0,12}$/, "expected tinybar as a positive integer"),
   /** Which LLM API LLM_API_KEY belongs to. Unset: detected from the key (AIza... = gemini, else anthropic). */
@@ -119,7 +127,7 @@ export const ROLES = {
    */
   agent: {
     required: ["AGENT_ID", "ENS_NAME"],
-    optional: ["AGENT_PRIVATE_KEY", "ENS_RPC", "LLM_API_KEY", "LLM_PROVIDER", "LLM_MODEL", "DATA_SELLER_URL", "COINGECKO_API_KEY", ...OVERRIDES],
+    optional: ["AGENT_PRIVATE_KEY", "ENS_RPC", "LLM_API_KEY", "LLM_PROVIDER", "LLM_MODEL", "DATA_SELLER_URL", "DATA_SELLER_B_URL", "DATA_NEWS_URL", "COINGECKO_API_KEY", ...OVERRIDES],
   },
   /** runway-web on Render (includes the CCIP-Read gateway route): only the gateway signer key (required from Phase 18). */
   web: {
@@ -133,7 +141,7 @@ export const ROLES = {
    */
   seller: {
     required: ["SELLER_ID"],
-    optional: ["SELLER_PRIVATE_KEY", "SELLER_PRICE_TINYBAR", ...OVERRIDES],
+    optional: ["SELLER_PRIVATE_KEY", "SELLER_PRICE_TINYBAR", "SELLER_B_ID", "SELLER_B_PRICE_TINYBAR", "SELLER_NEWS_PRICE_TINYBAR", ...OVERRIDES],
   },
   /** Runway Protect example client. */
   client: {

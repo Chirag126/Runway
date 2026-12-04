@@ -237,24 +237,32 @@ export function createRuntime(log: (s: string) => void): AgentRuntime {
       }
     : undefined;
 
-  // ---- data purchases (Phase 15): only when a seller is configured and the agent can sign ----
+  // ---- data purchases (Phase 15; competing sellers + news in Phase 20a): only with a seller and a signing key ----
   const sellerUrl = env.DATA_SELLER_URL;
+  const caip2 = net.hedera.caip2;
+  const rawKey = key ? key.toStringRaw().replace(/^0x/, "") : "";
+  const sellerPort = (url: string) => ({ url, offer: () => probeOffer(url, caip2), buy: x402Buyer({ accountId: agentId, rawPrivateKeyHex: rawKey, network: caip2, url }) });
+  async function writeText(k: string, value: string) {
+    const resolver = deployment.ens?.resolver?.address as Address | undefined;
+    if (!ensWallet || !resolver) throw new Error(`cannot write ENS ${k}: no agent key or resolver`);
+    const tx = await ensWallet.writeContract({ address: resolver, abi: RESOLVER_ABI, functionName: "setText", args: [dnsEncode(ensName), k, value] } as never);
+    const r = await ensPub.waitForTransactionReceipt({ hash: tx, timeout: 180_000 });
+    if (r.status !== "success") throw new Error(`ENS ${k} write reverted: ${tx}`);
+    return { tx };
+  }
   const data: Ports["data"] =
     sellerUrl && key
       ? {
           sellerUrl,
-          network: net.hedera.caip2,
-          offer: () => probeOffer(sellerUrl, net.hedera.caip2),
-          buy: x402Buyer({ accountId: agentId, rawPrivateKeyHex: key.toStringRaw().replace(/^0x/, ""), network: net.hedera.caip2, url: sellerUrl }),
+          network: caip2,
+          offer: () => probeOffer(sellerUrl, caip2),
+          buy: x402Buyer({ accountId: agentId, rawPrivateKeyHex: rawKey, network: caip2, url: sellerUrl }),
           readDemand: () => reader.text(ensName, "buy.hbar-volatility"),
-          async writeDemand(value) {
-            const resolver = deployment.ens?.resolver?.address as Address | undefined;
-            if (!ensWallet || !resolver) throw new Error("cannot write ENS demand: no agent key or resolver");
-            const tx = await ensWallet.writeContract({ address: resolver, abi: RESOLVER_ABI, functionName: "setText", args: [dnsEncode(ensName), "buy.hbar-volatility", value] } as never);
-            const r = await ensPub.waitForTransactionReceipt({ hash: tx, timeout: 180_000 });
-            if (r.status !== "success") throw new Error(`ENS demand write reverted: ${tx}`);
-            return { tx };
-          },
+          writeDemand: (value) => writeText("buy.hbar-volatility", value),
+          ...(env.DATA_SELLER_B_URL ? { competitors: [sellerPort(env.DATA_SELLER_B_URL)] } : {}),
+          ...(env.DATA_NEWS_URL ? { news: sellerPort(env.DATA_NEWS_URL) } : {}),
+          readText: (k) => reader.text(ensName, k),
+          writeText,
         }
       : undefined;
 

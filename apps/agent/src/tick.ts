@@ -3,6 +3,8 @@
 import type { HcsEnvelope } from "@runway/hedera";
 import { hbarValueUsd6, keccak256 } from "@runway/core";
 import { remainingUsd6 } from "./data/budget.js";
+import { combinedStress, extractNews, NEWS_PRODUCT, newsContext, newsFresh } from "./data/news.js";
+import { pickSeller, scoresRecord, sellerScores, type Candidate } from "./data/sellers.js";
 import { extractSignal, isFresh, PRODUCT, stressFromSignal } from "./data/signal.js";
 import { voiGate } from "./data/voi.js";
 import { decisionKey, decisionPayload, fitPayload, runCycle, type Proposer, type TreasuryObservation } from "./engine/cycle.js";
@@ -59,6 +61,26 @@ export interface DataPorts {
   buy(o: Offer): Promise<{ tx: string; amountTinybar: bigint; body: string }>;
   readDemand(): Promise<string>;
   writeDemand(value: string): Promise<{ tx: string }>;
+  /** Competing sellers of the same volatility product (scored; the agent buys the better value). */
+  competitors?: SellerPort[];
+  /** Live-news seller (news category). */
+  news?: SellerPort;
+  /** Other ENS text records the agent may write (buy.sellers, buy.hbar-news); best effort. */
+  readText?(key: string): Promise<string>;
+  writeText?(key: string, value: string): Promise<{ tx: string }>;
+}
+
+export interface SellerPort {
+  url: string;
+  offer(): Promise<Offer | null>;
+  buy(o: Offer): Promise<{ tx: string; amountTinybar: bigint; body: string }>;
+}
+
+/** A seller's public label: host, plus any path prefix before /v1/ (two sellers can share one host). */
+export function sellerName(url: string): string {
+  const u = new URL(url);
+  const prefix = u.pathname.split("/v1/")[0]!.replace(/\/$/, "");
+  return `${u.host}${prefix}`;
 }
 
 /** Execution wiring (Phase 14). Absent: decisions are logged but never executed. */
@@ -179,8 +201,9 @@ export class Agent {
         const t = await dp.observeTreasury();
         await this.purchaseStep(obs, t, bucket, actions);
         const sig = this.state.latestSignal;
-        const stress = sig && isFresh(sig, obs.nowSec) ? stressFromSignal(sig) : undefined;
-        const d = await runCycle(obs.policy.policy, t, this.state.readings, obs.nowSec, dp.propose, stress);
+        const volStress = sig && isFresh(sig, obs.nowSec) ? stressFromSignal(sig) : undefined;
+        const stress = combinedStress(volStress, this.state.latestNews, obs.nowSec);
+        const d = await runCycle(obs.policy.policy, t, this.state.readings, obs.nowSec, dp.propose, stress, newsContext(this.state.latestNews, obs.nowSec));
         this.lastDecision = { key, at: obs.nowSec, decision: d, logged: false };
         this.pending = fitPayload<HcsEnvelope>({
           schema: "runway.hcs/1",
@@ -218,9 +241,9 @@ export class Agent {
     if (!dp || !obs.canWrite || !obs.policy.ok || !obs.policy.policy) return;
     const policy = obs.policy.policy;
     const tr = t.treasuryId.replace(/^0\.0\./, "t");
-    const keys = { buy: `buy-${tr}-${bucket}`, intent: `buyi-${tr}-${bucket}`, skip: `skip-${tr}-${bucket}` };
-    if (this.state.done.has(keys.buy) || this.state.done.has(keys.intent) || this.state.done.has(keys.skip)) return;
-    const env = (type: HcsEnvelope["type"], id: string, payload: Record<string, unknown>): HcsEnvelope => ({
+    const price = guardPrice(t.feed, t.pool, this.state.readings, t.guard, obs.nowSec);
+    const cap = policy.dataBudgetUsd6 / 4n; // one purchase may use at most a quarter of the monthly data budget
+    const env = (type: HcsEnvelope["type"], id: string, product: string, seller: string, payload: Record<string, unknown>): HcsEnvelope => ({
       schema: "runway.hcs/1",
       network: this.p.network,
       topic: "decisions",
@@ -230,67 +253,163 @@ export class Agent {
       agent: this.p.agentId,
       policyHash: obs.policy.ok ? (obs.policy.hash as HcsEnvelope["policyHash"]) : null,
       planHash: null,
-      payload: { product: PRODUCT, seller: new URL(dp.sellerUrl).host, ...payload },
+      payload: { product, seller, ...payload },
     });
-    try {
-      const price = guardPrice(t.feed, t.pool, this.state.readings, t.guard, obs.nowSec);
-      const offer = await dp.offer().catch(() => null);
-      const remaining = remainingUsd6(policy.dataBudgetUsd6, this.state.receipts, obs.nowSec);
-      const cap = policy.dataBudgetUsd6 / 4n; // one purchase may use at most a quarter of the monthly data budget
-      const skip = async (code: string, reason: string, extra: Record<string, unknown> = {}) => {
-        await this.logOnce(env("purchase-skipped", keys.skip, { code, reason: reason.slice(0, 160), budgetLeftUsd6: remaining.toString(), ...extra }), actions);
-        this.lastPurchase = { key: keys.skip, result: `skipped ${code}: ${reason}` };
-      };
-      if (!offer) return await skip("SELLER_DOWN", "seller unreachable or did not answer 402");
-      if (offer.network !== dp.network || offer.asset !== "0.0.0") return await skip("UNSUPPORTED_OFFER", `offer ${offer.network} asset ${offer.asset}; only HBAR on ${dp.network} is accepted`);
-      const offerUsd6 = price.ok ? hbarValueUsd6(offer.amountTinybar, price.priceE8) : 0n;
-      const g = voiGate({ nowSec: obs.nowSec, hbarTinybar: t.holdings.tinybar, priceE8: price.ok ? price.priceE8 : null, latest: this.state.latestSignal, offerUsd6, remainingUsd6: remaining, maxPerPurchaseUsd6: cap });
+    const usd = (o: Offer) => (price.ok ? hbarValueUsd6(o.amountTinybar, price.priceE8) : 0n);
+    const acceptable = (o: Offer | null): o is Offer => !!o && o.network === dp.network && o.asset === "0.0.0";
 
-      // ENS demand board: what the agent wants right now (deterministic: no timestamps, written only on change)
-      const demand = JSON.stringify({ want: g.buy, product: PRODUCT, maxUsd: (Number(cap) / 1e6).toFixed(6), budgetLeftUsd: (Number(remaining) / 1e6).toFixed(6), why: g.buy ? "no fresh signal" : g.code });
-      if (this.demand !== demand) {
-        // Best effort: the board grants the buy.* role (pnpm ens:setup); a missing role never blocks a purchase.
-        try {
-          const cur = await dp.readDemand().catch(() => "");
-          if (cur !== demand) {
-            const w = await dp.writeDemand(demand);
-            actions.push(`ens buy.${PRODUCT} ${demand} tx ${w.tx}`);
+    // ---- volatility: competing sellers, scored from receipts; the VOI gate prices the chosen offer
+    try {
+      const keys = { buy: `buy-${tr}-${bucket}`, intent: `buyi-${tr}-${bucket}`, skip: `skip-${tr}-${bucket}` };
+      if (!(this.state.done.has(keys.buy) || this.state.done.has(keys.intent) || this.state.done.has(keys.skip))) {
+        const ports: SellerPort[] = [{ url: dp.sellerUrl, offer: () => dp.offer(), buy: (o) => dp.buy(o) }, ...(dp.competitors ?? [])];
+        const names = ports.map((x) => sellerName(x.url));
+        const offers = await Promise.all(ports.map((x) => x.offer().catch(() => null)));
+        const scores = sellerScores(this.state.sellerReceipts, PRODUCT);
+        const cands: Candidate<{ port: SellerPort; offer: Offer }>[] = [];
+        offers.forEach((o, i) => {
+          if (acceptable(o)) cands.push({ seller: names[i]!, priceUsd6: usd(o), offer: { port: ports[i]!, offer: o } });
+        });
+        const picked = pickSeller(cands, scores);
+        const remaining = remainingUsd6(policy.dataBudgetUsd6, this.state.receipts, obs.nowSec);
+        const seller = picked?.pick.seller ?? names[0]!;
+        const skip = async (code: string, reason: string, extra: Record<string, unknown> = {}) => {
+          await this.logOnce(env("purchase-skipped", keys.skip, PRODUCT, seller, { code, reason: reason.slice(0, 160), budgetLeftUsd6: remaining.toString(), ...extra }), actions);
+          this.lastPurchase = { key: keys.skip, result: `skipped ${code}: ${reason}` };
+        };
+        const offer = picked?.pick.offer.offer ?? null;
+        const offerUsd6 = offer ? usd(offer) : 0n;
+        const g = offer
+          ? voiGate({ nowSec: obs.nowSec, hbarTinybar: t.holdings.tinybar, priceE8: price.ok ? price.priceE8 : null, latest: this.state.latestSignal, offerUsd6, remainingUsd6: remaining, maxPerPurchaseUsd6: cap })
+          : null;
+
+        // ENS demand board: what the agent wants right now (deterministic: no timestamps, written only on change)
+        const demand = JSON.stringify({ want: !!g?.buy, product: PRODUCT, maxUsd: (Number(cap) / 1e6).toFixed(6), budgetLeftUsd: (Number(remaining) / 1e6).toFixed(6), why: g ? (g.buy ? "no fresh signal" : g.code) : "SELLER_DOWN" });
+        await this.ensBestEffort(`buy.${PRODUCT}`, demand, () => dp.readDemand(), (v) => dp.writeDemand(v), actions, "demand");
+
+        if (!offers.some(Boolean)) await skip("SELLER_DOWN", "seller unreachable or did not answer 402");
+        else if (!offer || !g) {
+          const o = offers.find(Boolean)!;
+          await skip("UNSUPPORTED_OFFER", `offer ${o.network} asset ${o.asset}; only HBAR on ${dp.network} is accepted`);
+        } else if (!g.buy) await skip(g.code, g.reason, { voiUsd6: g.voiUsd6.toString(), offerUsd6: offerUsd6.toString() });
+        else {
+          const port = picked!.pick.offer.port;
+          await this.logOnce(env("purchase-intent", keys.intent, PRODUCT, seller, { amountTinybar: offer.amountTinybar.toString(), offerUsd6: offerUsd6.toString(), voiUsd6: g.voiUsd6.toString(), payTo: offer.payTo, why: picked!.why.slice(0, 80), offers: cands.length }), actions);
+          const t0 = Date.now();
+          let r: { tx: string; amountTinybar: bigint; body: string } | null = null;
+          try {
+            r = await port.buy(offer);
+          } catch (e) {
+            const msg = e instanceof Error ? e.message.split("\n")[0]! : String(e);
+            await this.logOnce(env("purchase-skipped", keys.buy, PRODUCT, seller, { code: "PAYMENT_FAILED", reason: msg.slice(0, 160), budgetLeftUsd6: remaining.toString() }), actions);
+            this.lastPurchase = { key: keys.buy, result: `payment failed: ${msg}` };
           }
-          this.demand = demand;
-        } catch (e) {
-          actions.push(`ens buy.${PRODUCT} not written: ${e instanceof Error ? e.message.split("\n")[0]!.slice(0, 120) : String(e)}`);
+          if (r) {
+            const ex = extractSignal(r.body, obs.nowSec);
+            const payload: Record<string, unknown> = {
+              at: obs.nowSec,
+              tx: r.tx,
+              amountTinybar: r.amountTinybar.toString(),
+              amountUsd6: (price.ok ? hbarValueUsd6(r.amountTinybar, price.priceE8) : offerUsd6).toString(),
+              payTo: offer.payTo,
+              voiUsd6: g.voiUsd6.toString(),
+              latencyMs: Date.now() - t0,
+              bodyHash: keccak256(r.body),
+              extraction: ex.ok ? "ok" : `rejected: ${ex.error.slice(0, 60)}`,
+              injectionStripped: ex.injectionStripped,
+              ...(ex.ok ? { signal: ex.signal, droppedFields: ex.droppedFields, stressBps: stressFromSignal(ex.signal) } : {}),
+            };
+            const msg = env("purchase-receipt", keys.buy, PRODUCT, seller, payload);
+            await this.logOnce(msg, actions);
+            addReceipt(this.state, msg.payload);
+            this.lastPurchase = { key: keys.buy, result: `bought from ${seller} for ${r.amountTinybar} tinybar, tx ${r.tx}; extraction ${payload.extraction}${ex.injectionStripped ? " (injection text stripped)" : ""}` };
+          }
+        }
+        // seller scores (only the sellers configured now), on ENS when they change
+        if (dp.writeText && names.length > 1) {
+          const now = sellerScores(this.state.sellerReceipts, PRODUCT);
+          const mine = new Map([...now].filter(([k]) => names.includes(k)));
+          for (const n of names) if (!mine.has(n)) mine.set(n, { seller: n, buys: 0, ok: 0, injections: 0, score: 0, last: null });
+          await this.ensBestEffort("buy.sellers", scoresRecord(mine, PRODUCT), () => dp.readText!("buy.sellers"), (v) => dp.writeText!("buy.sellers", v), actions, "sellers");
         }
       }
+    } catch (e) {
+      actions.push(`purchase error: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+    }
 
-      if (!g.buy) return await skip(g.code, g.reason, { voiUsd6: g.voiUsd6.toString(), offerUsd6: offerUsd6.toString() });
-      await this.logOnce(env("purchase-intent", keys.intent, { amountTinybar: offer.amountTinybar.toString(), offerUsd6: offerUsd6.toString(), voiUsd6: g.voiUsd6.toString(), payTo: offer.payTo }), actions);
+    // ---- news (news category): bought when no fresh news; it can only raise the stress
+    const np = dp.news;
+    if (!np) return;
+    try {
+      const keys = { buy: `nbuy-${tr}-${bucket}`, intent: `nbuyi-${tr}-${bucket}`, skip: `nskip-${tr}-${bucket}` };
+      if (this.state.done.has(keys.buy) || this.state.done.has(keys.intent) || this.state.done.has(keys.skip)) return;
+      const seller = sellerName(np.url);
+      const remaining = remainingUsd6(policy.dataBudgetUsd6, this.state.receipts, obs.nowSec);
+      const skip = async (code: string, reason: string) => {
+        await this.logOnce(env("purchase-skipped", keys.skip, NEWS_PRODUCT, seller, { code, reason: reason.slice(0, 160), budgetLeftUsd6: remaining.toString() }), actions);
+      };
+      const offer = await np.offer().catch(() => null);
+      if (!offer) return await skip("SELLER_DOWN", "news seller unreachable or did not answer 402");
+      if (offer.network !== dp.network || offer.asset !== "0.0.0") return await skip("UNSUPPORTED_OFFER", `offer ${offer.network} asset ${offer.asset}`);
+      if (newsFresh(this.state.latestNews, obs.nowSec)) return await skip("FRESH", "last news digest still fresh");
+      const offerUsd6 = usd(offer);
+      // VOI of news: the exposure it can re-stress (an extra 10% shock), against the same budget and cap rules
+      const exposure = price.ok ? hbarValueUsd6(t.holdings.tinybar, price.priceE8) : 0n;
+      const voi = (exposure * 1000n) / 10_000n;
+      if (!price.ok) return await skip("PRICE_INVALID", "no usable HBAR price to value the exposure");
+      if (offerUsd6 > remaining) return await skip("BUDGET_EXHAUSTED", `price ${offerUsd6} usd6 > data budget left ${remaining} usd6`);
+      if (offerUsd6 > cap) return await skip("OVER_CAP", `price ${offerUsd6} usd6 > per-purchase cap ${cap} usd6`);
+      if (voi < 10n * offerUsd6) return await skip("LOW_VALUE", `VOI ${voi} usd6 < 10x price ${offerUsd6} usd6`);
+      await this.logOnce(env("purchase-intent", keys.intent, NEWS_PRODUCT, seller, { amountTinybar: offer.amountTinybar.toString(), offerUsd6: offerUsd6.toString(), voiUsd6: voi.toString(), payTo: offer.payTo }), actions);
+      const t0 = Date.now();
       let r: { tx: string; amountTinybar: bigint; body: string };
       try {
-        r = await dp.buy(offer);
+        r = await np.buy(offer);
       } catch (e) {
         const msg = e instanceof Error ? e.message.split("\n")[0]! : String(e);
-        await this.logOnce(env("purchase-skipped", keys.buy, { code: "PAYMENT_FAILED", reason: msg.slice(0, 160), budgetLeftUsd6: remaining.toString() }), actions);
-        this.lastPurchase = { key: keys.buy, result: `payment failed: ${msg}` };
+        await this.logOnce(env("purchase-skipped", keys.buy, NEWS_PRODUCT, seller, { code: "PAYMENT_FAILED", reason: msg.slice(0, 160), budgetLeftUsd6: remaining.toString() }), actions);
         return;
       }
-      const ex = extractSignal(r.body, obs.nowSec);
+      const ex = extractNews(r.body, obs.nowSec);
       const payload: Record<string, unknown> = {
         at: obs.nowSec,
         tx: r.tx,
         amountTinybar: r.amountTinybar.toString(),
-        amountUsd6: (price.ok ? hbarValueUsd6(r.amountTinybar, price.priceE8) : offerUsd6).toString(),
+        amountUsd6: offerUsd6.toString(),
         payTo: offer.payTo,
-        voiUsd6: g.voiUsd6.toString(),
+        voiUsd6: voi.toString(),
+        latencyMs: Date.now() - t0,
         bodyHash: keccak256(r.body),
         extraction: ex.ok ? "ok" : `rejected: ${ex.error.slice(0, 60)}`,
         injectionStripped: ex.injectionStripped,
-        ...(ex.ok ? { signal: ex.signal, droppedFields: ex.droppedFields, stressBps: stressFromSignal(ex.signal) } : {}),
+        ...(ex.ok ? { news: ex.signal } : {}),
       };
-      await this.logOnce(env("purchase-receipt", keys.buy, payload), actions);
-      addReceipt(this.state, payload);
-      this.lastPurchase = { key: keys.buy, result: `bought for ${r.amountTinybar} tinybar, tx ${r.tx}; extraction ${payload.extraction}${ex.injectionStripped ? " (injection text stripped)" : ""}` };
+      const msg = env("purchase-receipt", keys.buy, NEWS_PRODUCT, seller, payload);
+      await this.logOnce(msg, actions);
+      addReceipt(this.state, msg.payload);
+      if (ex.ok && dp.writeText) {
+        const rec = JSON.stringify({ articles: ex.signal.articles, sentimentBps: ex.signal.sentimentBps, riskBps: ex.signal.riskBps, asOf: ex.signal.asOf, seller });
+        await this.ensBestEffort(`buy.${NEWS_PRODUCT}`, rec, () => dp.readText!(`buy.${NEWS_PRODUCT}`), (v) => dp.writeText!(`buy.${NEWS_PRODUCT}`, v), actions, "news");
+      }
     } catch (e) {
-      actions.push(`purchase error: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+      actions.push(`news purchase error: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+    }
+  }
+
+  /** Write an ENS text record when it changed (the board grants buy.* roles; a missing role never blocks a purchase). */
+  private written = new Map<string, string>();
+  private async ensBestEffort(key: string, value: string, read: () => Promise<string>, write: (v: string) => Promise<{ tx: string }>, actions: string[], what: string) {
+    if (this.written.get(key) === value) return;
+    try {
+      const cur = await read().catch(() => "");
+      if (cur !== value) {
+        const w = await write(value);
+        actions.push(`ens ${key} ${value.slice(0, 120)} tx ${w.tx}`);
+      }
+      this.written.set(key, value);
+      if (what === "demand") this.demand = value;
+    } catch (e) {
+      actions.push(`ens ${key} not written: ${e instanceof Error ? e.message.split("\n")[0]!.slice(0, 120) : String(e)}`);
     }
   }
 
