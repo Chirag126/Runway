@@ -14,7 +14,8 @@
     "dex:quote": "tsx dex-quote.ts",
     "dex:swap": "tsx dex-swap.ts",
     "guards:deploy": "tsx deploy-guards.ts",
-    "plan:deploy": "tsx deploy-plan.ts"
+    "plan:deploy": "tsx deploy-plan.ts",
+    "plan": "tsx plan.ts"
   },
   "dependencies": {
     "@hiero-ledger/sdk": "^2.87.0",

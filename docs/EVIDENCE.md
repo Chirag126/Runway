@@ -109,7 +109,14 @@ Filled from `packages/config/deployments/testnet.json` and the script output.
 - `pnpm plan:deploy` output: plan hash, contract IDs, on-chain field diff = empty, non-treasury activation reverts
   (fill in after the run).
 
-## 7. Verify runs
+## 7. Phase 8 proofs
+
+- `pnpm plan go`: allowance schedule, activatePlan schedule (executed as the treasury: SUCCESS), arm tx, the
+  first self-fired check (schedule id + executed timestamp). Fill in after the run.
+- `pnpm plan break-test`: pause schedule, broken-chain evidence, unpause schedule, watchdog re-arm tx, restored
+  self-fired check. Fill in after the run.
+
+## 8. Verify runs
 
 Run `pnpm verify:network` twice and paste `.verify/testnet-latest.md` below each time.
 

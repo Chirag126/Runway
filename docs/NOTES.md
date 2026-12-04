@@ -9,6 +9,38 @@ inside the scheduled call (contract 0.0.11719390). The scheduled call's `msg.sen
 ~2.5 HBAR per self-rescheduling check (1.41M gas per `scheduleCall` at ~0.00000169 HBAR/gas), so RunwayPlan derives
 "days of checks left" from that. Details and links: `docs/SPIKE-HIP1215.md`.
 
+## Phase 8 — activate and run a plan (2026-12-04)
+
+- **Board actions are native Hedera scheduled transactions** (HIP-423), with no keys on any server. Each wraps the
+  real transaction and sets the **treasury as the scheduled payer**: a `ContractExecuteTransaction` for
+  `activatePlan` and `setPaused`, or an `AccountAllowanceApproveTransaction`. Board member 1 creates and signs the
+  schedule, member 2 adds a `ScheduleSign`, and the network executes it as soon as 2-of-3 is met. A contract call
+  then runs with `msg.sender` = the treasury, so the contract's `onlyTreasury` check is the real board check.
+  Each schedule memo has a timestamp, so repeated actions (pause/unpause) never collide with
+  `IDENTICAL_SCHEDULE_ALREADY_CREATED`. If a network refuses to schedule allowance approvals
+  (`UNSCHEDULABLE_TRANSACTION`), the same 2 board keys sign the approval directly, and the script says so.
+- **`pnpm plan <cmd>`**: `status`, `go` (approve → activate → arm → watch one self-fired check), `approve`,
+  `activate`, `arm`, `watch`, `watchdog [--loop]`, `pause`, `unpause`, `fund`, `break-test`. Steps are idempotent
+  (they skip what's done), and every wait is bounded: a timeout prints the state and the watchdog's verdict
+  instead of hanging.
+- **Allowance** = the plan's budget, approved by the board to the RunwayPlan contract. Spending stays capped
+  on-chain by maxPerExecution, the daily cap and the budget.
+- **Watchdog** (`packages/core/src/watchdog.ts`, pure and tested; the agent reuses it in Phase 12) re-arms only when
+  the plan is active, not paused, funded, and the check is overdue by more than the grace period. The cause comes
+  from the mirror (schedule executed without a successor, deleted, or missing). Re-arming calls the public
+  `check()`, which is a no-op if early or double, so a wrong re-arm can't run a check twice.
+- **Break test** (`pnpm plan break-test`):
+  1. the board pauses;
+  2. the pending scheduled check fires as a no-op and schedules nothing, so the chain is broken
+     (`checks` unchanged, schedule executed);
+  3. the board unpauses;
+  4. after the grace period the watchdog decides REARM and sends `check()`;
+  5. a new schedule exists and the next check fires on its own.
+- **Cadence is now part of the approved plan**: optional `checkIntervalsSec` [calm, near, close, armed] is hashed
+  with everything else and verified on-chain by `plan:deploy`. Plan v1 has none (defaults: 21600/3600/900/900 s).
+  Testnet demo plans use a faster, disclosed cadence. Until the pool is seeded, every check is `NO_DEX` and runs at
+  the "close" interval.
+
 ## Phase 7 — RunwayPlan and PlanFactory (2026-12-04)
 
 - **`PlanEvaluator.sol`** is the Solidity twin of `packages/core/src/evaluator.ts`. It passes the same

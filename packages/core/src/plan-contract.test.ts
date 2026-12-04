@@ -39,7 +39,6 @@ const opts = {
   whbar: "0x0000000000000000000000000000000000003ad2" as const,
   usdc: "0x0000000000000000000000000000000000068cda" as const,
   pair: "0x0000000000000000000000000000000000000000" as const,
-  intervalsSec: defaultIntervals(plan),
   checkGasLimit: 5_000_000,
   estCheckCostTinybar: 260_000_000n,
   lowBalanceChecks: 10,
@@ -81,11 +80,19 @@ test("on-chain verification flags any altered field", () => {
     limits: params.limits,
     oracle: plan.oracle,
     rules,
+    intervalsSec: params.intervalsSec,
   };
   assert.deepEqual(diffPlanOnChain(plan, T, good), []);
   const bad = { ...good, rules: rules.map((r, i) => (i === 0 ? { ...r, triggerBelowE8: 3_000_000n } : r)) };
   assert.deepEqual(diffPlanOnChain(plan, T, bad), ["rules[0].triggerBelowE8: contract 3000000 != plan 4000000"]);
   assert.equal(diffPlanOnChain(plan, T, { ...good, heartbeatTimeoutSec: 60 }).length, 1);
+});
+
+test("an explicit cadence in the plan is hashed and used by the contract args", () => {
+  const fast = planSchema.parse({ ...plan, checkIntervalsSec: [1800, 900, 240, 120] });
+  assert.notEqual(planHash(fast), planHash(plan));
+  assert.deepEqual(planContractArgs(fast, opts).params.intervalsSec, [1800, 900, 240, 120]);
+  assert.equal(planSchema.safeParse({ ...plan, checkIntervalsSec: [60, 120, 240, 30] }).success, false);
 });
 
 test("reason code table matches the shared vectors' vocabulary", () => {
