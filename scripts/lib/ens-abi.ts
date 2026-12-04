@@ -73,6 +73,7 @@ export const RESOLVER_ABI = [
   ...eacErrors,
   { type: "function", name: "initialize", stateMutability: "nonpayable", inputs: [grantTuple, { name: "calls", type: "bytes[]" }], outputs: [] },
   { type: "function", name: "setText", stateMutability: "nonpayable", inputs: [{ name: "name", type: "bytes" }, { name: "key", type: "string" }, { name: "value", type: "string" }], outputs: [] },
+  { type: "function", name: "setData", stateMutability: "nonpayable", inputs: [{ name: "name", type: "bytes" }, { name: "key", type: "string" }, { name: "value", type: "bytes" }], outputs: [] },
   { type: "function", name: "setAddress", stateMutability: "nonpayable", inputs: [{ name: "name", type: "bytes" }, { name: "coinType", type: "uint256" }, { name: "addressBytes", type: "bytes" }], outputs: [] },
   { type: "function", name: "grantSetterRoles", stateMutability: "nonpayable", inputs: [{ name: "setter", type: "bytes" }, { name: "account", type: "address" }], outputs: [{ type: "bool" }] },
   { type: "function", name: "multicall", stateMutability: "nonpayable", inputs: [{ name: "calls", type: "bytes[]" }], outputs: [{ name: "results", type: "bytes[]" }] },

@@ -18,7 +18,8 @@ of AI Agents with ENSv2". This README grows phase by phase. Contracts are unaudi
 | 6 | OracleGuard (freshness, DEX band, 3-read jump confirmation) and SwapGuard (allowance spend, allowlists, treasury-only output) | done (allowance: direct) |
 | 7 | RunwayPlan (self-scheduling crisis plan: ALWAYS/FALLBACK rules, heartbeat, treasury-only activation by hash) and PlanFactory registry | done (v1 deployed, 49 forge tests) |
 | 8 | Activate and run a plan: board-signed scheduled allowance + activatePlan, arm, self-fired checks, watchdog re-arm, break test | done (break test passed on testnet) |
-| 9 | ENS name tree on Sepolia ENSv2: name owned by the board Safe, PermissionedResolver, subnames, policy records, per-key agent role | in review |
+| 9 | ENS name tree on Sepolia ENSv2: name owned by the board Safe, PermissionedResolver, subnames, policy records, per-key agent role | done (role test passed on Sepolia) |
+| 10 | `packages/ens`: policy verify, ENSIP-24 data, ENSIP-28 board consents (chain 296) + signer match vs the treasury threshold key, ENSIP-26 agent records, ENSIP-31 payment preference | in review |
 
 ## Setup (Windows PowerShell)
 

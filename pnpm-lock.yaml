@@ -36,6 +36,18 @@ importers:
         specifier: workspace:*
         version: link:../core
 
+  packages/ens:
+    dependencies:
+      '@runway/core':
+        specifier: workspace:*
+        version: link:../core
+      '@runway/hedera':
+        specifier: workspace:*
+        version: link:../hedera
+      viem:
+        specifier: ^2.38.0
+        version: 2.58.8(typescript@6.0.3)(zod@4.6.7)
+
   packages/hedera:
     dependencies:
       '@hiero-ledger/sdk':
@@ -62,6 +74,9 @@ importers:
       '@runway/dex':
         specifier: workspace:*
         version: link:../packages/dex
+      '@runway/ens':
+        specifier: workspace:*
+        version: link:../packages/ens
       '@runway/hedera':
         specifier: workspace:*
         version: link:../packages/hedera

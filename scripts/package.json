@@ -17,13 +17,15 @@
     "plan:deploy": "tsx deploy-plan.ts",
     "plan": "tsx plan.ts",
     "ens:setup": "tsx ens-setup.ts",
-    "ens:check": "tsx ens-setup.ts check"
+    "ens:check": "tsx ens-setup.ts check",
+    "ens:identity": "tsx ens-identity.ts"
   },
   "dependencies": {
     "@hiero-ledger/sdk": "^2.87.0",
     "@runway/config": "workspace:*",
     "@runway/core": "workspace:*",
     "@runway/dex": "workspace:*",
+    "@runway/ens": "workspace:*",
     "@runway/hedera": "workspace:*",
     "viem": "^2.38.0"
   },
