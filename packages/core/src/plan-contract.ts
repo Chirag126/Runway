@@ -60,8 +60,6 @@ export interface PlanDeployOptions {
   usdc: Addr;
   /** Zero address until the pool exists; checks then return NO_DEX (no action). */
   pair: Addr;
-  /** [calm, near (<=10% above a trigger), close (<=2%), armed]; see defaultIntervals. */
-  intervalsSec: readonly [number, number, number, number];
   checkGasLimit: number;
   estCheckCostTinybar: bigint;
   lowBalanceChecks: number;
@@ -112,10 +110,15 @@ export function defaultIntervals(plan: Pick<Plan, "rules">): [number, number, nu
   return [calm, near, close, armed];
 }
 
+/** The cadence the contract will use: the plan's own checkIntervalsSec, else the defaults. */
+export function effectiveIntervals(plan: Pick<Plan, "rules" | "checkIntervalsSec">): [number, number, number, number] {
+  return plan.checkIntervalsSec ? [...plan.checkIntervalsSec] : defaultIntervals(plan);
+}
+
 /** Constructor args for RunwayPlan(Params, Rule[]). Validates the plan and binds its hash. */
 export function planContractArgs(plan: Plan, o: PlanDeployOptions): { params: ContractParams; rules: ContractRule[]; planHash: Hex32 } {
   const h = planHash(plan);
-  const iv = o.intervalsSec;
+  const iv = effectiveIntervals(plan);
   if (!(iv[3] >= 30 && iv[2] >= iv[3] && iv[1] >= iv[2] && iv[0] >= iv[1])) throw new Error(`intervals must be non-increasing with armed >= 30 s: ${iv.join(",")}`);
   const params: ContractParams = {
     planHash: h,
@@ -153,6 +156,7 @@ export interface OnChainPlan {
   limits: { maxPerExecutionTinybar: bigint; dailyCapTinybar: bigint; maxSlippageBps: number };
   oracle: { maxAgeSec: number; maxMoveBps: number; recoveryReads: number; dexBandBps: number };
   rules: ContractRule[];
+  intervalsSec: readonly number[];
 }
 
 /** Every mismatch between a deployed plan and the approved JSON (empty = the contract enforces exactly this plan). */
@@ -170,6 +174,7 @@ export function diffPlanOnChain(plan: Plan, treasury: Addr, onchain: OnChainPlan
   eq("limits.dailyCapTinybar", onchain.limits.dailyCapTinybar, plan.limits.dailyCapTinybar);
   eq("limits.maxSlippageBps", onchain.limits.maxSlippageBps, plan.limits.maxSlippageBps);
   for (const k of ["maxAgeSec", "maxMoveBps", "recoveryReads", "dexBandBps"] as const) eq(`oracle.${k}`, onchain.oracle[k], plan.oracle[k]);
+  eq("checkIntervalsSec", onchain.intervalsSec.join(","), effectiveIntervals(plan).join(","));
   const want = toContractRules(plan);
   if (onchain.rules.length !== want.length) out.push(`rules: contract has ${onchain.rules.length}, plan has ${want.length}`);
   want.forEach((w, i) => {

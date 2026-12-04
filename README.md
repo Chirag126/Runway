@@ -16,7 +16,8 @@ of AI Agents with ENSv2". This README grows phase by phase. Contracts are unaudi
 | 4 | HIP-1215 spike: contract self-schedules and swaps on SaucerSwap inside the scheduled call | **PASS on testnet** |
 | 5 | SaucerSwap pool seeding and DEX adapter (quotes, impact, splitting, guarded swap) | code done; seeding waits for testnet USDC |
 | 6 | OracleGuard (freshness, DEX band, 3-read jump confirmation) and SwapGuard (allowance spend, allowlists, treasury-only output) | done (allowance: direct) |
-| 7 | RunwayPlan (self-scheduling crisis plan: ALWAYS/FALLBACK rules, heartbeat, treasury-only activation by hash) and PlanFactory registry | in review |
+| 7 | RunwayPlan (self-scheduling crisis plan: ALWAYS/FALLBACK rules, heartbeat, treasury-only activation by hash) and PlanFactory registry | done (v1 deployed, 49 forge tests) |
+| 8 | Activate and run a plan: board-signed scheduled allowance + activatePlan, arm, self-fired checks, watchdog re-arm, break test | in review |
 
 ## Setup (Windows PowerShell)
 

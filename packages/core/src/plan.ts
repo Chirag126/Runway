@@ -87,6 +87,15 @@ export const planSchema = z.object({
   oracle: oracleGuardSchema,
   limits: limitsSchema,
   rules: z.array(ruleSchema).min(1).max(16),
+  /**
+   * Optional check cadence [calm, near (<=10% above a trigger), close (<=2%), armed], seconds,
+   * non-increasing with armed >= 30. Hashed like everything else, so the board approves the cadence
+   * too. Absent = defaultIntervals(plan).
+   */
+  checkIntervalsSec: z
+    .tuple([seconds, seconds, seconds, seconds])
+    .refine((iv) => iv[3] >= 30 && iv[2] >= iv[3] && iv[1] >= iv[2] && iv[0] >= iv[1], "checkIntervalsSec must be non-increasing with armed >= 30")
+    .optional(),
   /** Plain-language summary written into ENS for humans ("what happens at -30%"). */
   summary: z.string().max(1000),
   /** Optional free-form notes; hashed like everything else. */

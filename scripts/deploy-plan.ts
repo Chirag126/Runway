@@ -7,14 +7,15 @@
 //   pnpm plan:deploy --plan packages/config/deployments/plans/testnet-v1.json   deploy an existing plan JSON
 // Options (sample plan): --budget-hbar 20 --max-per-hbar 5 --daily-cap-hbar 10 --floor-drop-bps 2000
 //   --fallback-drop-bps 1000 --policy-hash 0x.. --version N
+//   --intervals 1800,900,240,120   check cadence calm,near,close,armed in seconds (hashed into the plan)
 // Options (contract): --funding allowance|escrow --gas-hbar 15 --check-cost-hbar 2.6 --check-gas 5000000
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { ConfigError, hederaIdToEvmAddress, loadConfig, loadDeployment, saveDeployment, type Deployment } from "@runway/config";
 import {
   bytes32ToRuleId,
-  defaultIntervals,
   diffPlanOnChain,
+  effectiveIntervals,
   planContractArgs,
   planHash,
   planSchema,
@@ -101,6 +102,10 @@ async function main(): Promise<number> {
     const fbDrop = num(args, "fallback-drop-bps", 1000);
     const heartbeat = num(args, "heartbeat-timeout"); // from the ENS heartbeat-timeout record once Phase 10 lands
     const version = num(args, "version", Math.max(0, ...items.map((i) => i.version)) + 1);
+    const intervals = typeof args.intervals === "string" ? args.intervals.split(",").map((x) => Number(x.trim())) : undefined;
+    if (intervals && (intervals.length !== 4 || intervals.some((x) => !Number.isInteger(x) || x <= 0))) {
+      throw new Error("--intervals needs 4 positive integers: calm,near,close,armed (seconds)");
+    }
     const policyHash = typeof args["policy-hash"] === "string" ? args["policy-hash"].toLowerCase() : `0x${"0".repeat(64)}`;
     plan = planSchema.parse({
       schema: "runway.plan/1",
@@ -127,6 +132,7 @@ async function main(): Promise<number> {
         { id: `fallback-${fbDrop}bps`, mode: "FALLBACK", triggerBelowE8: at(fbDrop), stopAboveE8: at(Math.max(0, fbDrop - 800)),
           action: "SELL_HBAR_FOR_USDC", trancheBps: 500, tranches: 2, intervalSec: 1800 },
       ],
+      ...(intervals ? { checkIntervalsSec: intervals } : {}),
       summary:
         `Reference ${fmtUsd(p)}. If HBAR falls ${floorDrop / 100}% (to ${fmtUsd(BigInt(at(floorDrop)))}) sell 10% of spendable HBAR per hour, max 3 tranches. ` +
         `If Runway's heartbeat is older than ${heartbeat}s and HBAR falls ${fbDrop / 100}%, sell 5% per 30 min, max 2. Output USDC goes to the treasury.`,
@@ -155,12 +161,11 @@ async function main(): Promise<number> {
     whbar: A(net.saucerswap.whbarToken),
     usdc: A(net.tokens.usdc.id),
     pair,
-    intervalsSec: defaultIntervals(plan),
     checkGasLimit: num(args, "check-gas", 5_000_000),
     estCheckCostTinybar: tinybar(args["check-cost-hbar"], 2.6),
     lowBalanceChecks: num(args, "low-balance-checks", 10),
   });
-  console.log(`  funding ${funding}  intervals ${params.intervalsSec.join("/")}s (calm/near/close/armed)  pair ${pair === ZERO ? "not set (pool not seeded: checks return NO_DEX)" : pair}`);
+  console.log(`  funding ${funding}  intervals ${effectiveIntervals(plan).join("/")}s (calm/near/close/armed)  pair ${pair === ZERO ? "not set (pool not seeded: checks return NO_DEX)" : pair}`);
 
   const op = await evmWalletFor({ network: cfg.network, rpcUrl: net.hedera.jsonRpcUrl, mirror, accountId: env.OPERATOR_ID!, key: env.OPERATOR_PRIVATE_KEY!, label: "OPERATOR" });
   const planArt = artifact("RunwayPlan");
@@ -219,6 +224,7 @@ async function main(): Promise<number> {
   const lim = await read<{ maxPerExecutionTinybar: bigint; dailyCapTinybar: bigint; maxSlippageBps: number }>(planAddr, planArt.abi, "limits");
   const oc = await read<{ maxAgeSec: number; maxMoveBps: number; recoveryReads: number; dexBandBps: number }>(planAddr, planArt.abi, "oracleConfig");
   const onRules = await read<ContractRule[]>(planAddr, planArt.abi, "rules");
+  const onIntervals = await read<readonly number[]>(planAddr, planArt.abi, "intervals");
   const diff = diffPlanOnChain(plan, treasury, {
     planHash: await read<string>(planAddr, planArt.abi, "planHash"),
     version: Number(await read<number>(planAddr, planArt.abi, "version")),
@@ -228,12 +234,13 @@ async function main(): Promise<number> {
     limits: { maxPerExecutionTinybar: lim.maxPerExecutionTinybar, dailyCapTinybar: lim.dailyCapTinybar, maxSlippageBps: Number(lim.maxSlippageBps) },
     oracle: { maxAgeSec: Number(oc.maxAgeSec), maxMoveBps: Number(oc.maxMoveBps), recoveryReads: Number(oc.recoveryReads), dexBandBps: Number(oc.dexBandBps) },
     rules: onRules.map((r) => ({ ...r, mode: Number(r.mode), trancheBps: Number(r.trancheBps), tranches: Number(r.tranches), intervalSec: Number(r.intervalSec) })),
+    intervalsSec: onIntervals.map(Number),
   });
   if (diff.length) {
     console.error("  MISMATCH between the contract and the plan JSON:\n    " + diff.join("\n    "));
     return 1;
   }
-  console.log(`  verified on-chain: hash, version, treasury, heartbeat ${plan.heartbeatTimeoutSec}s, budget, limits, oracle guard, ${onRules.length} rules (${onRules.map((r) => bytes32ToRuleId(r.id)).join(", ")})`);
+  console.log(`  verified on-chain: hash, version, treasury, heartbeat ${plan.heartbeatTimeoutSec}s, budget, limits, oracle guard, cadence ${onIntervals.map(Number).join("/")}s, ${onRules.length} rules (${onRules.map((r) => bytes32ToRuleId(r.id)).join(", ")})`);
 
   // ---- 7. safety properties, simulated against the live contract (no state change) ----
   try {
