@@ -123,6 +123,16 @@
       "tx": "0xaba0e57ce47c91867f2fe8cf335f52ae6112f3900fc9eefa299777e79807232b",
       "at": "2026-12-04T05:52:28.112Z"
     },
+    "offchainResolver": {
+      "address": "0x0f44e9c83277b98cb5cb4c64d7c9b28b540135f5",
+      "tx": "0xfcd25dbb7a24688c63d617621628990f838154a88ce20d0d6e6eb270bc875836",
+      "at": "2026-12-04T17:22:04Z",
+      "signer": "0xf794C51Ad9A51aD999Ef0dB1F3dba1109F32a8fD",
+      "urls": [
+        "https://runway-web-mdff.onrender.com/api/ccip/{sender}/{data}.json"
+      ],
+      "name": "live.runwayagent.eth"
+    },
     "transferTx": "0xcb8f0a9395fc5149a8d0ccca23b1ed18896e4a9ec77b6561f0ddd6d52eef518d",
     "batches": [
       {
@@ -154,6 +164,12 @@
         "safeNonce": 5,
         "calls": 1,
         "at": "2026-12-04T14:02:15.296Z"
+      },
+      {
+        "tx": "0xa9da7b395467c321adaa2c4612ed2197d7c4ec5ac075e9b9daae10900d10d5ef",
+        "safeNonce": 7,
+        "calls": 1,
+        "at": "2026-12-04T17:22:16Z"
       }
     ],
     "agent": {
