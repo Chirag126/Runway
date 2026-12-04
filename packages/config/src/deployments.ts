@@ -87,6 +87,8 @@ export const deploymentSchema = z.object({
       safe: evmAddr,
       resolver: z.object({ address: evmAddr, tx: z.string().nullable(), at: iso }).optional(),
       subregistry: z.object({ address: evmAddr, tx: z.string().nullable(), at: iso }).optional(),
+      /** Phase 18: CCIP-Read resolver for live.<name> (owner = Safe; the gateway signs answers). */
+      offchainResolver: z.object({ address: evmAddr, tx: z.string(), at: iso, signer: evmAddr, urls: z.array(z.string()), name: z.string() }).optional(),
       transferTx: z.string().nullable().optional(),
       batches: z.array(z.object({ tx: z.string(), safeNonce: z.number().int(), calls: z.number().int(), at: iso })).default([]),
       agent: z.object({ address: evmAddr, keys: z.array(z.string()) }).optional(),
