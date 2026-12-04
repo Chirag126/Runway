@@ -119,8 +119,9 @@ export function createRuntime(log: (s: string) => void): AgentRuntime {
     return { txs, complete: path === null };
   }
 
-  // LLM_API_KEY: a Google AI Studio key (AIza...) uses Gemini, anything else Anthropic. LLM_MODEL overrides the default.
-  const provider = env.LLM_API_KEY ? llmProvider(env.LLM_API_KEY) : null;
+  // LLM_PROVIDER (gemini | anthropic) says which API LLM_API_KEY belongs to; unset, it is detected from the key
+  // (Google AI Studio keys start with AIza). LLM_MODEL overrides the provider's default model.
+  const provider = env.LLM_API_KEY ? ((env.LLM_PROVIDER as "gemini" | "anthropic" | undefined) ?? llmProvider(env.LLM_API_KEY)) : null;
   const llmModel = env.LLM_MODEL ?? (provider === "gemini" ? DEFAULT_GEMINI_MODEL : DEFAULT_LLM_MODEL);
   const propose = !env.LLM_API_KEY
     ? null

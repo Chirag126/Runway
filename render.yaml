@@ -28,6 +28,9 @@ services:
       # Optional. LLM key (Google AI Studio / Gemini, or Anthropic); without it the deterministic baseline decides.
       - key: LLM_API_KEY
         sync: false
+      # Which API the key belongs to (gemini | anthropic). Not a secret.
+      - key: LLM_PROVIDER
+        value: gemini
       # Public Reown (WalletConnect) project id; read at request time, no rebuild needed after setting it.
       - key: NEXT_PUBLIC_REOWN_PROJECT_ID
         sync: false

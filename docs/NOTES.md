@@ -23,7 +23,8 @@ One validated decision per period (`AGENT_DECISION_SEC`, default 3600 s), logged
   - LLM via `LLM_API_KEY`. The provider is picked from the key: a Google AI Studio key (`AIza…`) uses Gemini
     (`generateContent`, `generationConfig.responseFormat.text` with an `application/json` schema; default
     `gemini-3.5-flash`), any other key uses Anthropic (`output_config.format` json_schema; default
-    `claude-haiku-5-5`). `LLM_MODEL` overrides the model. The LLM sees numbers only: no keys, no addresses.
+    `claude-haiku-5-5`). `LLM_PROVIDER` (gemini | anthropic) sets the provider explicitly; Render sets `gemini`.
+    `LLM_MODEL` overrides the model. The LLM sees numbers only: no keys, no addresses.
     A blocked prompt or a finish/stop reason other than a normal end counts as malformed.
   - **Deterministic baseline:** cover the reserve shortfall, else lift the −30% runway to target (each USD moved
     to USDC adds 0.30 USD of stressed value). Clamped to `max-trade` and to the HBAR above a 20 HBAR gas reserve.

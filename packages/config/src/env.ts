@@ -66,6 +66,8 @@ export const ENV_SCHEMAS = {
   NEXT_PUBLIC_MAINNET_RPC_URL: url,
   NEXT_PUBLIC_REOWN_PROJECT_ID: nonEmpty,
   LLM_API_KEY: nonEmpty,
+  /** Which LLM API LLM_API_KEY belongs to. Unset: detected from the key (AIza... = gemini, else anthropic). */
+  LLM_PROVIDER: z.enum(["gemini", "anthropic"]),
   /** Model id for decision proposals (defaults: gemini-3.5-flash for AI Studio keys, else claude-haiku-5-5). */
   LLM_MODEL: z.string().regex(/^[a-z0-9.-]+$/, "expected a model id like gemini-3.5-flash"),
   COINGECKO_API_KEY: nonEmpty,
@@ -109,7 +111,7 @@ export const ROLES = {
    */
   agent: {
     required: ["AGENT_ID", "ENS_NAME"],
-    optional: ["AGENT_PRIVATE_KEY", "ENS_RPC", "LLM_API_KEY", "LLM_MODEL", "COINGECKO_API_KEY", ...OVERRIDES],
+    optional: ["AGENT_PRIVATE_KEY", "ENS_RPC", "LLM_API_KEY", "LLM_PROVIDER", "LLM_MODEL", "COINGECKO_API_KEY", ...OVERRIDES],
   },
   /** runway-web on Render (includes the CCIP-Read gateway route): only the gateway signer key (required from Phase 18). */
   web: {
