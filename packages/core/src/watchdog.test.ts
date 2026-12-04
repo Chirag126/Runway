@@ -28,6 +28,13 @@ test("broken chain (schedule executed, no successor) is re-armed", () => {
   assert.equal(watchdogDecision({ ...base, pending: null }, 1500).action, "rearm");
 });
 
+test("nothing scheduled at all (just activated / unpaused): re-arm as soon as due, no grace", () => {
+  assert.equal(watchdogDecision({ ...base, pending: null }, 1001, 60).action, "rearm");
+  assert.equal(watchdogDecision({ ...base, pending: null }, 999, 60).action, "none");
+  // a schedule not yet visible on the mirror still gets the grace period
+  assert.equal(watchdogDecision({ ...base, pending: { id: "0.0.77", executed: null, deleted: null } }, 1030, 60).action, "none");
+});
+
 test("paused, inactive or unfunded plans are never re-armed", () => {
   assert.equal(watchdogDecision({ ...base, paused: true }, 5000).action, "none");
   assert.equal(watchdogDecision({ ...base, active: false }, 5000).action, "none");

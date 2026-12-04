@@ -29,13 +29,13 @@ export function watchdogDecision(s: PlanChainState, nowSec: number, graceSec = 6
     return { action: "fund", reason: `gas balance ${s.gasBalanceTinybar} tinybar is below one check (${s.estCheckCostTinybar})` };
   }
   const due = nowSec - s.nextCheckAt;
+  // A schedule that may still fire (pending, or not yet visible on the mirror) gets the grace period.
+  const live = !!s.pending && s.pending.executed !== true && s.pending.deleted !== true;
   if (due <= 0) {
-    if (s.pending && s.pending.executed !== true && s.pending.deleted !== true) {
-      return { action: "none", reason: `healthy: schedule ${s.pending.id} fires in ${-due}s` };
-    }
+    if (live) return { action: "none", reason: `healthy: schedule ${s.pending!.id} fires in ${-due}s` };
     return { action: "none", reason: `no live schedule, but the next check is not due for ${-due}s (re-arm then)` };
   }
-  if (due <= graceSec) return { action: "none", reason: `check due ${due}s ago; waiting up to ${graceSec}s for the schedule to fire` };
+  if (live && due <= graceSec) return { action: "none", reason: `check due ${due}s ago; waiting up to ${graceSec}s for schedule ${s.pending!.id} to fire` };
   const why = !s.pending
     ? "no pending schedule"
     : s.pending.deleted
@@ -43,7 +43,7 @@ export function watchdogDecision(s: PlanChainState, nowSec: number, graceSec = 6
       : s.pending.executed
         ? `schedule ${s.pending.id} executed without scheduling a successor`
         : `schedule ${s.pending.id} has not fired`;
-  return { action: "rearm", reason: `chain broken: check overdue by ${due}s (${why})` };
+  return { action: "rearm", reason: `chain not running: check due ${due}s ago (${why})` };
 }
 
 /** Hedera long-zero EVM address (0x000...<num>) -> "0.0.<num>"; null for the zero address or a non-long-zero address. */

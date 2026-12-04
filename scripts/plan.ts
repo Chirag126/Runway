@@ -8,6 +8,7 @@
 //   pnpm plan watchdog [--grace 60] [--loop --every 60]   re-arm only if the chain is broken
 //   pnpm plan pause | unpause             board-signed scheduled setPaused
 //   pnpm plan fund --gas-hbar N           top up the plan's check gas from the operator
+//   pnpm plan retire                      board-signed retire (permanent; deletes the pending schedule)
 //   pnpm plan break-test                  pause -> chain breaks -> unpause -> watchdog re-arms -> fires again
 // Common: --plan-id 0.0.N (default: the newest plan in deployments/<network>.json)
 import { readFileSync } from "node:fs";
@@ -97,6 +98,18 @@ async function main(): Promise<number> {
     return { activated, checks: Number(checks), lastHeartbeat: Number(lastHb), onHash, budgetLeft, chain };
   }
 
+  type St = Awaited<ReturnType<typeof state>>;
+  /** The relay serves eth_call from the mirror node, a few seconds behind consensus: poll until the change shows (bounded). */
+  async function waitUntil(pred: (s: St) => boolean, what: string, maxSec = 45): Promise<St> {
+    const until = nowSec() + maxSec;
+    for (;;) {
+      const s = await state();
+      if (pred(s)) return s;
+      if (nowSec() > until) throw new Error(`${what}: not visible after ${maxSec}s (mirror lag?). Run  pnpm plan status  to re-check`);
+      await sleep(3000);
+    }
+  }
+
   function describe(s: Awaited<ReturnType<typeof state>>) {
     const c = s.chain;
     const n = nowSec();
@@ -177,13 +190,13 @@ async function main(): Promise<number> {
     if (s.onHash.toLowerCase() !== h) throw new Error(`contract carries ${s.onHash}, plan file hashes to ${h}`);
     await treasuryBalanceOk();
     await boardCall("activatePlan", [h], "activatePlan");
-    const after = await state();
-    if (!after.chain.active) throw new Error("activatePlan executed but the plan is not active");
+    await waitUntil((x) => x.chain.active, "plan active after activatePlan");
     console.log(`  plan ${item!.id} is ACTIVE with hash ${h}`);
   }
 
   /** Sends check(); prints what the contract did from its events. Returns the new pending schedule id. */
   async function sendCheck(label: string): Promise<string | null> {
+    const before = (await state()).checks;
     const hash = await op.wallet.writeContract({ address: planAddr, abi: art.abi, functionName: "check", args: [], gas: 4_000_000n });
     const r = await op.pub.waitForTransactionReceipt({ hash, timeout: 120_000 });
     if (r.status !== "success") throw new Error(`${label}: check() reverted: ${hash}`);
@@ -203,7 +216,8 @@ async function main(): Promise<number> {
         /* not a RunwayPlan event */
       }
     }
-    return (await state()).chain.pending?.id ?? null;
+    const after = await waitUntil((x) => x.checks > before, `check #${before + 1} recorded`);
+    return after.chain.pending?.id ?? null;
   }
 
   async function arm() {
@@ -265,6 +279,19 @@ async function main(): Promise<number> {
     }
     await treasuryBalanceOk();
     await boardCall("setPaused", [p], p ? "pause" : "unpause");
+    await waitUntil((x) => x.chain.paused === p, p ? "paused" : "unpaused");
+  }
+
+  async function retire() {
+    const s = await state();
+    if (s.activated && !s.chain.active) {
+      console.log("  [skip] already retired");
+      return;
+    }
+    await treasuryBalanceOk();
+    await boardCall("retire", [], "retire");
+    await waitUntil((x) => !x.chain.active, "retired");
+    console.log("  plan retired: checks are no-ops from now on (gas money can be returned with a board withdraw later)");
   }
 
   console.log(`\nRunwayPlan ${item.id} (v${item.version}, ${item.fundingMode}) — ${cfg.network}  ${hs("contract", item.id)}`);
@@ -302,6 +329,10 @@ async function main(): Promise<number> {
         return 0;
       case "unpause":
         await setPaused(false);
+        describe(await state());
+        return 0;
+      case "retire":
+        await retire();
         describe(await state());
         return 0;
       case "fund": {
@@ -343,16 +374,15 @@ async function main(): Promise<number> {
         if (s.checks !== checksBefore) throw new Error("a check ran while paused: unexpected");
         // 3. unpause: nothing is scheduled; the watchdog notices once the check is overdue
         await setPaused(false);
-        const grace = Number(args.grace ?? 30);
+        const grace = Number(args.grace ?? 60);
         s = await state();
-        const wait = Math.max(0, s.chain.nextCheckAt + grace + 2 - nowSec());
-        console.log(`  3) unpaused; no schedule is pending. Watchdog grace ${grace}s: waiting ${wait}s, then deciding`);
+        const wait = Math.max(0, s.chain.nextCheckAt + 3 - nowSec());
+        console.log(`  3) unpaused; no live schedule. Watchdog runs once the check is due (in ${wait}s)`);
         await sleep(wait * 1000);
         const w = await watchdog(true, grace);
         if (w.action !== "rearm") throw new Error(`watchdog decided ${w.action}: ${w.reason}`);
-        s = await state();
-        if (!s.chain.pending || s.chain.pending.id === broken) throw new Error("re-arm left no new schedule");
-        console.log(`  4) RE-ARMED: new schedule ${s.chain.pending.id} at ${fmtT(s.chain.nextCheckAt)}`);
+        s = await waitUntil((x) => !!x.chain.pending && x.chain.pending.id !== broken, "new schedule after re-arm");
+        console.log(`  4) RE-ARMED: new schedule ${s.chain.pending!.id} at ${fmtT(s.chain.nextCheckAt)}`);
         // 5. the restored chain fires on its own
         const ok = await watch(1);
         if (ok) console.log("  BREAK TEST PASSED: broken chain detected, re-armed, and the next check fired on its own");

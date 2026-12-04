@@ -102,7 +102,7 @@ async function main(): Promise<number> {
     const fbDrop = num(args, "fallback-drop-bps", 1000);
     const heartbeat = num(args, "heartbeat-timeout"); // from the ENS heartbeat-timeout record once Phase 10 lands
     const version = num(args, "version", Math.max(0, ...items.map((i) => i.version)) + 1);
-    const intervals = typeof args.intervals === "string" ? args.intervals.split(",").map((x) => Number(x.trim())) : undefined;
+    const intervals = typeof args.intervals === "string" ? args.intervals.split(/[\s,]+/).filter(Boolean).map((x) => Number(x.trim())) : undefined;
     if (intervals && (intervals.length !== 4 || intervals.some((x) => !Number.isInteger(x) || x <= 0))) {
       throw new Error("--intervals needs 4 positive integers: calm,near,close,armed (seconds)");
     }
