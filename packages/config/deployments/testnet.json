@@ -170,6 +170,24 @@
         "safeNonce": 7,
         "calls": 1,
         "at": "2026-12-04T17:22:16Z"
+      },
+      {
+        "tx": "0x11b0ff1fe83df90ff32f944481502d13b3ead87852e062be9e5fe28e719000ca",
+        "safeNonce": 8,
+        "calls": 1,
+        "at": "2026-12-04T19:27:38.029Z"
+      },
+      {
+        "tx": "0x1a1c63d933e8eeb24098cda0d6aac8feb51cc39fb4a96784c1175d272703c97b",
+        "safeNonce": 9,
+        "calls": 2,
+        "at": "2026-12-04T19:28:53Z"
+      },
+      {
+        "tx": "0x07f844529b468a7658bd2f8c6d9d65a854a9376d37a5d290ed8f7173fe5b61ca",
+        "safeNonce": 10,
+        "calls": 2,
+        "at": "2026-12-04T19:37:51Z"
       }
     ],
     "agent": {
@@ -181,6 +199,8 @@
         "report.last-action",
         "report.updated",
         "buy.hbar-volatility",
+        "buy.hbar-news",
+        "buy.sellers",
         "plan.draft-hash",
         "plan.draft",
         "plan.stress",
@@ -188,11 +208,11 @@
       ]
     },
     "roleTest": {
-      "writeTx": "0xf83afe8031eda050eaf441b917b866385551b19f93852dadf7fc7556c2adb364",
+      "writeTx": "0x01fe31fa05392344c66d1697971e336799821cb712f2c5f7abdbb5ab4bb56e4e",
       "key": "report.status",
       "deniedKey": "max-trade",
       "deniedError": "EACUnauthorizedAccountRoles",
-      "at": "2026-12-04T14:02:31.997Z"
+      "at": "2026-12-04T19:27:53.762Z"
     },
     "identity": {
       "accountChainId": 296,
@@ -204,6 +224,48 @@
         "sequence": 1,
         "tx": "0.0.11713608@1796364732.456420909"
       }
+    }
+  },
+  "wallet": {
+    "dcaOracle": {
+      "address": "0x65e1009e1edbac18bb515518e09d1f9c998f89d7",
+      "id": "0.0.11733637",
+      "tx": "0x83ad67778f11c0d88ae3d0515ecd0ac721d438e9dee00360faf0d76b428bf14c",
+      "at": "2026-12-04T19:36:27Z"
+    },
+    "dcaVault": {
+      "address": "0xc13597da66d5c09661c32d405a73aa21977cee70",
+      "id": "0.0.11733638",
+      "tx": "0x7f92da5b5f29b76c03f157592fb6aca5cebbda55d4bd67845475435dbf370db6",
+      "at": "2026-12-04T19:36:38Z"
+    },
+    "users": {
+      "contract": "0xbae06c7a631857395be34811319fbdc6ec38afa4",
+      "registry": "0xd206711B3AD2e9C0a9Da7299D1d9E5ff0667bf70",
+      "name": "users.runwayagent.eth",
+      "parentNode": "0xd9596827a3822d7aa095cb81a3e2f03e9d5b1f7cf02297037b89559bd7238de4",
+      "tx": "0xba2c325ad9cc99072d1980c5bce1bb5ca5078dcedcb17f27450b157faaf9f667",
+      "registryTx": "0x2effaf18f4bdb1d16e2cbb5f285ae57055f7c95726f70849c2f6ba66eb521f0c",
+      "safeTx": "0x07f844529b468a7658bd2f8c6d9d65a854a9376d37a5d290ed8f7173fe5b61ca",
+      "at": "2026-12-04T19:37:37Z"
+    }
+  },
+  "agentIdentity": {
+    "uaid": "uaid:aid:3dDnY1qZP6gHNVZgDFbngysk6ZjWswg6oocYYT6hq2ErVqahMtuCQsXUruUGVV9936;uid=0.0.11713608;registry=runway;proto=erc-8004;nativeId=hedera:testnet:0.0.11713608;domain=runwayagent.eth",
+    "erc8004": {
+      "chainId": 11155111,
+      "registry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+      "agentId": "11634",
+      "owner": "0xF9c18A176D7580D08797726B5215bE8eF5837b71",
+      "agentURI": "https://runway-web-mdff.onrender.com/api/agent/registration.json",
+      "tx": "0x362478e9d9e48e838a61ef75bc9202169012e0a8b6b68316abc23e0a5892e204",
+      "at": "2026-12-04T19:28:30Z"
+    },
+    "ensip25": {
+      "name": "runwayagent.eth",
+      "key": "agent-registration[0x0001000003aa36a7148004a818bfb912233c491871b3d84c89a494bd9e][11634]",
+      "tx": "0x1a1c63d933e8eeb24098cda0d6aac8feb51cc39fb4a96784c1175d272703c97b",
+      "at": "2026-12-04T19:28:53Z"
     }
   },
   "topics": {
