@@ -80,6 +80,16 @@ export const deploymentSchema = z.object({
       roleTest: z
         .object({ writeTx: z.string(), key: z.string(), deniedKey: z.string(), deniedError: z.string(), at: iso })
         .optional(),
+      /** Phase 10: ENSIP-28 board consents, ENSIP-31 payment preference, ENSIP-26 agent records. */
+      identity: z
+        .object({
+          accountChainId: z.number().int(),
+          consentsExpireAt: z.number().int(),
+          batchTx: z.string().nullable(),
+          bindingVerifiedAt: iso,
+          mismatchHcs: z.object({ topic: z.string(), sequence: z.number().int(), tx: z.string() }).nullable(),
+        })
+        .optional(),
     })
     .optional(),
   topics: z

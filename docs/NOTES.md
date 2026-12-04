@@ -9,6 +9,37 @@ inside the scheduled call (contract 0.0.11719390). The scheduled call's `msg.sen
 ~2.5 HBAR per self-rescheduling check (1.41M gas per `scheduleCall` at ~0.00000169 HBAR/gas), so RunwayPlan derives
 "days of checks left" from that. Details and links: `docs/SPIKE-HIP1215.md`.
 
+## Phase 10 — ENS package, signers, identity (2026-12-04)
+
+Specs read on 2026-12-04: docs.ens.domains/ensip/24, /26, /28, /31 and eips.ethereum.org/EIPS/eip-7930. The tests use
+their published constants: the ENSIP-28 Consent type hash, the domain type hash, the mainnet + Sepolia domain
+separators, ERC-7930 examples 1/3/4, and the ENSIP-31 62-byte example record.
+
+- **`@runway/ens`** (pure, no network): ERC-7930 v1 encode/decode (eip155 chain reference = minimal big-endian
+  chain id; Hedera testnet 296 = `0x0128`); ENSIP-31 `payment-preference` (concatenated entries; a malformed record
+  is ignored entirely); ENSIP-28 keys, codecs (`accounts[296]` address words, proof = `abi.encode(expiresAt, sig)`,
+  `accounts-chains`), the EIP-712 Consent digest, and `verifyConsents`. `verifyConsents` follows the spec's order
+  (missing / zero / expired-at-or-after / over two years / empty signature → code → ERC-1271, else ecrecover),
+  with each account verified independently. Also `signerMatch` and ENSIP-26 `agent-context` / `agent-endpoint[...]`.
+- **`@runway/ens/client`** (viem): `readPolicy` (all 11 keys + `policy-hash` via the Universal Resolver →
+  `verifyPolicy`), ENSIP-24 `data()` through the name's resolver, viem consent checks on the Hedera relay, and
+  `readBoardBinding`: the agent's pre-flight.
+- **Board binding:** the board accounts sign their own Consents (node = `runwayagent.eth`, accountChainId 296,
+  domain chainId 11155111). The verified signers must equal the members of the Hedera treasury's threshold key,
+  read from the mirror; compressed keys are decompressed and hashed to EVM addresses. The key's threshold must
+  also equal the board Safe's threshold. Any missing or extra signer, or a different threshold, gives
+  `signer-mismatch`: the agent refuses, and the event goes to the HCS governance topic (`signer-mismatch` type).
+  The script demonstrates this with a clearly labelled simulated key rotation (`payload.simulated = true`).
+- **Records written by the Safe** (one `resolver.multicall`):
+  - ENSIP-24 data on `runwayagent.eth`: `accounts[296]`, three proofs, `accounts-chains`, `payment-preference`
+    (USDC 0.0.429274 then native HBAR, chain 296).
+  - ENSIP-26 `agent-context` on `agent.runwayagent.eth`; `agent-endpoint[web]` once the web app exists (Phase 11).
+  - Consents are re-signed only within 30 days of expiry; the default lifetime is 180 days.
+- Tests: ERC-7930/ENSIP-31 vectors, ENSIP-28 constants, expiry rules, copied/missing/malformed proofs, contract
+  account without ERC-1271, signer match (ok / missing / extra / wrong threshold), well-known key → address.
+  `roundtrip.test.ts` does a real-crypto round trip with viem (pure digest == `hashTypedData`, swapped and copied
+  proofs fail). It runs with the real viem package (`pnpm test`).
+
 ## Phase 9 — ENS name tree (2026-12-04)
 
 Sources: `ensdomains/contracts-v2` at commit `07e55a05` (the commit docs.ens.domains/learn/deployments points to

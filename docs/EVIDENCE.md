@@ -122,7 +122,13 @@ Filled from `packages/config/deployments/testnet.json` and the script output.
   `report.status` write tx, the denied calls' error names, and Universal Resolver read-back with `policy-hash`
   verified. Fill in after the run (Etherscan links are printed).
 
-## 9. Verify runs
+## 9. Phase 10 proofs (Sepolia + Hedera testnet)
+
+- `pnpm ens:identity`: the Safe tx writing the identity records, the 3 consents VERIFIED (ecrecover against the
+  Hedera board accounts), signer match OK vs the 2-of-3 treasury key, the simulated mismatch REFUSED and logged
+  to HCS governance (sequence + HashScan link), and the identity records resolving. Fill in after the run.
+
+## 10. Verify runs
 
 Run `pnpm verify:network` twice and paste `.verify/testnet-latest.md` below each time.
 

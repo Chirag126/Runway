@@ -26,7 +26,8 @@
     "plan:deploy": "pnpm build && forge build --root contracts && pnpm --filter @runway/scripts plan:deploy",
     "plan": "pnpm build && pnpm --filter @runway/scripts plan",
     "ens:setup": "pnpm build && pnpm --filter @runway/scripts ens:setup",
-    "ens:check": "pnpm build && pnpm --filter @runway/scripts ens:check"
+    "ens:check": "pnpm build && pnpm --filter @runway/scripts ens:check",
+    "ens:identity": "pnpm build && pnpm --filter @runway/scripts ens:identity"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
