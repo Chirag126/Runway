@@ -5,7 +5,7 @@ import { hbarValueUsd6, keccak256 } from "@runway/core";
 import { remainingUsd6 } from "./data/budget.js";
 import { extractSignal, isFresh, PRODUCT, stressFromSignal } from "./data/signal.js";
 import { voiGate } from "./data/voi.js";
-import { decisionKey, decisionPayload, runCycle, type Proposer, type TreasuryObservation } from "./engine/cycle.js";
+import { decisionKey, decisionPayload, fitPayload, runCycle, type Proposer, type TreasuryObservation } from "./engine/cycle.js";
 import { guardPrice } from "./engine/price.js";
 import type { Decision } from "./engine/engine.js";
 import { APPROVAL_WINDOW_SEC, decisionRef, routeSwap, swapIntentKey, swapKey, type ExecLimits, type Route } from "./exec.js";
@@ -182,7 +182,7 @@ export class Agent {
         const stress = sig && isFresh(sig, obs.nowSec) ? stressFromSignal(sig) : undefined;
         const d = await runCycle(obs.policy.policy, t, this.state.readings, obs.nowSec, dp.propose, stress);
         this.lastDecision = { key, at: obs.nowSec, decision: d, logged: false };
-        this.pending = {
+        this.pending = fitPayload<HcsEnvelope>({
           schema: "runway.hcs/1",
           network: this.p.network,
           topic: "decisions",
@@ -193,7 +193,7 @@ export class Agent {
           policyHash: obs.policy.hash as HcsEnvelope["policyHash"],
           planHash: (obs.planHash ?? null) as HcsEnvelope["planHash"],
           payload: decisionPayload(d, bucket, dp.periodSec),
-        };
+        }, (e) => new TextEncoder().encode(JSON.stringify(e)).length);
         const rej = d.considered.filter((c) => c.codes.length).map((c) => `${c.source}:${c.codes.join("+")}`);
         actions.push(`decision ${key}: ${d.status} ${d.chosen.action} ${d.chosen.amountUsd6} usd6 (${d.chosen.source}, llm ${d.llm})${rej.length ? `; rejected ${rej.join(", ")}` : ""}`);
       }

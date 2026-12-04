@@ -89,3 +89,34 @@ export function readingFromPayload(payload: Record<string, unknown>): PastReadin
     return null;
   }
 }
+
+/**
+ * Make an HCS envelope fit one chunk (<= 1 KB) by dropping optional detail in a fixed order: the LLM error text,
+ * the note, the quote, the observed burn. Never drops the decision itself (status, action, amount, price, runway).
+ * `size` returns the encoded size; the envelope is returned unchanged when it already fits.
+ */
+export function fitPayload<T extends { payload: Record<string, unknown> }>(env: T, size: (e: T) => number, limit = 1024): T {
+  let e = env;
+  const drops: ((p: Record<string, unknown>) => Record<string, unknown>)[] = [
+    (p) => (typeof p.llmError === "string" ? { ...p, llmError: p.llmError.slice(0, 40) } : p),
+    (p) => (typeof p.note === "string" ? { ...p, note: p.note.slice(0, 40) } : p),
+    (p) => {
+      const { llmError: _a, ...rest } = p;
+      return rest;
+    },
+    (p) => {
+      const { quote: _q, ...rest } = p;
+      return rest;
+    },
+    (p) => {
+      const { note: _n, ...rest } = p;
+      return rest;
+    },
+    (p) => (p.runway && typeof p.runway === "object" ? { ...p, runway: { ...(p.runway as Record<string, unknown>), observedUsd6: undefined } } : p),
+  ];
+  for (const drop of drops) {
+    if (size(e) <= limit) return e;
+    e = { ...e, payload: drop(e.payload) };
+  }
+  return e;
+}
