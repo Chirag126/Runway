@@ -115,6 +115,9 @@ importers:
       '@runway/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@runway/dex':
+        specifier: workspace:*
+        version: link:../../packages/dex
       '@runway/ens':
         specifier: workspace:*
         version: link:../../packages/ens

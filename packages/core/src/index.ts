@@ -9,3 +9,6 @@ export * from "./plan-contract.js";
 export * from "./watchdog.js";
 export * from "./ens.js";
 export * from "./commit.js";
+export * from "./price.js";
+export * from "./burn.js";
+export * from "./live.js";

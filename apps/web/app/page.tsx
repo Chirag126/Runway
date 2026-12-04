@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { ChecksLeftCard, ExecutionsCard, PriceCard } from "@/components/profile/cards";
 import { CardSkeleton } from "@/components/status/card-shell";
 import { AgentCard, BoardCard, PlanCard, PolicyCard, TreasuryCard } from "@/components/status/cards";
 import { getPolicy } from "@/lib/server/data";
@@ -19,6 +20,9 @@ export default async function Home() {
         <p className="mt-4 max-w-2xl text-muted-foreground">
           Runway writes a stress-tested plan, the board approves its hash on {cfg.ensName}, and a Hedera contract checks and executes it on its own schedule. Everything below is read live from Hedera and ENS: no Runway server is in the path.
         </p>
+        <a href={`/n/${cfg.ensName}`} className="mt-6 inline-block rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90">
+          Public profile: {cfg.ensName} →
+        </a>
       </section>
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Live status">
         <Suspense fallback={<CardSkeleton title="Board policy (ENS)" />}>
@@ -35,6 +39,17 @@ export default async function Home() {
         </Suspense>
         <Suspense fallback={<CardSkeleton title="Runway agent" />}>
           <AgentCard heartbeatTimeoutSec={heartbeat} />
+        </Suspense>
+        <Suspense fallback={<CardSkeleton title="HBAR price (guarded)" />}>
+          <PriceCard />
+        </Suspense>
+        <Suspense fallback={<CardSkeleton title="Plan checks funded" />}>
+          <ChecksLeftCard />
+        </Suspense>
+      </section>
+      <section className="mt-4" aria-label="Recent swaps">
+        <Suspense fallback={<CardSkeleton title="Recent swaps (HCS)" />}>
+          <ExecutionsCard limit={8} swapsOnly />
         </Suspense>
       </section>
       {cfg.ensRpcIsPublicFallback ? <p className="mt-8 text-xs text-muted-foreground">ENS reads use a public Sepolia RPC.</p> : null}

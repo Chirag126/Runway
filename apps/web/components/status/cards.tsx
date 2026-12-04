@@ -1,7 +1,12 @@
 import { Badge } from "@/components/ui/badge";
 import { ago, fmtHbar, fmtMonths, fmtUsd6, freshness, short } from "@/lib/format";
 import { getAgentReport, getBoard, getPlan, getPolicy, getTreasury } from "@/lib/server/data";
+import { etherscan, hashscan } from "@/lib/links";
+import { webConfig } from "@/lib/server/config";
 import { NotOk, Row, StatusCard } from "./card-shell";
+import { Ext } from "./ext";
+
+const hs = () => webConfig().constants.hedera.hashscanUrl;
 
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -29,7 +34,9 @@ export async function TreasuryCard() {
     <StatusCard title="Treasury (Hedera)" badge={<Badge variant="outline">{t.keyDescription}</Badge>}>
       <p className="text-lg font-semibold">{fmtHbar(t.hbarTinybar)}</p>
       <Row label={t.stableLabel}>{t.usdcAssociated ? fmtUsd6(t.usdc6) : "not associated"}</Row>
-      <Row label="Account">{t.id}</Row>
+      <Row label="Account">
+        <Ext href={hashscan(hs(), "account", t.id)}>{t.id}</Ext>
+      </Row>
     </StatusCard>
   );
 }
@@ -60,7 +67,9 @@ export async function PlanCard() {
       <p className="text-lg font-semibold">
         v{p.version} · {p.checks} checks run
       </p>
-      <Row label="Contract">{p.id}</Row>
+      <Row label="Contract">
+        <Ext href={hashscan(hs(), "contract", p.id)}>{p.id}</Ext>
+      </Row>
       <Row label="Next check">{p.active && !p.paused && p.nextCheckAt ? ago(p.nextCheckAt, t) : "—"}</Row>
       <Row label="Gas left">{fmtHbar(p.gasTinybar)}</Row>
       <Row label="Plan hash">{short(p.hash, 10, 6)}</Row>
@@ -88,7 +97,11 @@ export async function AgentCard({ heartbeatTimeoutSec }: { heartbeatTimeoutSec: 
       <p className="break-words text-sm">{v.data.status}</p>
       {last ? <Row label="Last heartbeat">{ago(last, now())}</Row> : null}
       <Row label="ENS">{v.data.agentName}</Row>
-      {v.data.agentAddress ? <Row label="Address">{short(v.data.agentAddress)}</Row> : null}
+      {v.data.agentAddress ? (
+        <Row label="Address">
+          <Ext href={etherscan(webConfig().constants.ens.chainName, "address", v.data.agentAddress)}>{short(v.data.agentAddress)}</Ext>
+        </Row>
+      ) : null}
     </StatusCard>
   );
 }
