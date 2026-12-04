@@ -50,7 +50,7 @@ export function x402Buyer(o: { accountId: string; rawPrivateKeyHex: string; netw
     // The library's generic spendControls allow only "default assets" and refused HBAR ("All payment requirements
     // were rejected by spendControls"). They are replaced by the stricter check below: exactly the approved payee,
     // network and asset, and no more than the approved amount. The VOI gate and the ENS data budget come first.
-    const client = x402Client.fromConfig({ schemes: [{ network: o.network, client: new ExactHederaScheme(signer) }], spendControls: false });
+    const client = x402Client.fromConfig({ schemes: [{ network: o.network as `${string}:${string}`, client: new ExactHederaScheme(signer) }], spendControls: false });
     client.onBeforePaymentCreation(async (ctx: { selectedRequirements: Requirements }) => {
       const r = ctx.selectedRequirements;
       const amount = BigInt(r.amount ?? r.maxAmountRequired ?? "-1");
