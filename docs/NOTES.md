@@ -2,6 +2,50 @@
 
 Short, dated notes on decisions made while building. Newest first.
 
+## Phase 16 — planner and stress test (2026-12-04)
+
+`pnpm plan:draft` proposes, stress-tests and publishes a crisis-plan draft. Code: `apps/agent/src/planner/`,
+`apps/agent/src/plan-draft.ts`.
+
+- **Parity with the contract:** the simulator replays every price path through `evaluateCheck`, the evaluator that
+  `RunwayPlan.sol` matches on the shared `test-vectors/evaluator.json`. The planner test replays all 23 vectors and a
+  one-point simulation mirrors a vector's swap exactly. A tranche that misses the oracle minOut is rolled back the
+  way `RunwayPlan._act` does it (executed, lastExecAt, daily spend and budget restored; latch and snapshot kept).
+- **Slippage model (disclosed):** SaucerSwap V1 constant product with the live pool's k. Arbitrage puts the pool
+  back at the path price before each check (reserves √(k/p), √(k·p)). Output is the V1 formula with the 0.30% fee;
+  one check every 10 min.
+- **Scenarios:**
+  - synthetic, relative to today's guarded price: gap −30% and hold; bleed to −50% over 14 days; −40% in 6 h then
+    recovery to −5%; ±10% chop for 7 days; −35% with the agent silent (fallback); −35% with a 6 h oracle outage;
+  - **one historical window (disclosed):** the worst 14-day HBAR drawdown in the past 365 days from the CoinGecko
+    Demo API (daily scan, hourly window, rescaled to today's price). Demo keys only reach 365 days, and it is
+    CoinGecko's aggregate price, not the oracle.
+- **Candidates:** the LLM (`geminiJson` / `anthropicJson`, structured output, strict zod parse; invalid candidates
+  dropped with reasons) plus a deterministic 24-plan grid, so it works with the LLM off. Limits never come from the
+  LLM: each sale is at most min(ENS max-trade, what the pool absorbs within max-slippage) and the daily cap follows.
+- **Filter** (every reason is reported):
+  - policy: heartbeat and slippage copied from ENS, current policy hash, sale ≤ max-trade, budget ≤ spendable;
+  - a FALLBACK rule must exist;
+  - no failed tranche in any scenario;
+  - crash: it must sell, and any shortfall vs holding must stay within the slippage allowed on what it sold;
+  - silent agent: the fallback must sell;
+  - recovery: regret ≤ 5% of the treasury;
+  - chop: sells ≤ 25% of the budget.
+  Rank = USD protected in crashes − regret − value sold in chop.
+- **Publish:** `plan.draft-hash`, `plan.draft` (compact plan JSON, ~1.1 KB), `plan.stress` (per-scenario pass,
+  sold, Δ vs holding) and `plan.diff` (vs the deployed plan), written with the agent key. The board grants these
+  keys with `pnpm ens:setup` (`AGENT_KEYS` += `plan.*`). The full plan and stress report are written to
+  `packages/config/deployments/plans/drafts/`. Nothing is approved or deployed here (Phase 17).
+- **Live preview** on the current treasury (214 HBAR, 413-HBAR pool) with the testnet policy: all 24 grid plans
+  pass. The winner sells about 2.5 HBAR a tranche (about 80 bps impact). It protects $0.21 in the slow bleed, costs
+  only fees after a gap, has 1.2% regret in the V-recovery, and does not trade in chop; the fallback sells when the
+  agent is silent.
+- **Tests** (`apps/agent/src/planner.test.ts`, 7):
+  - parity with all vectors; contract-identical rollback;
+  - a passing plan sized to pool and policy;
+  - bad plans rejected: never sells / overtrades in chop / slippage / off-policy / no fallback;
+  - diff; historical window maths; LLM candidate parsing.
+
 ## Phase 15 — x402 data purchase (2026-12-04)
 
 Runway buys one data product, an HBAR volatility signal, with x402 on Hedera, and only when it is worth it.

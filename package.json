@@ -33,6 +33,7 @@
     "swap": "pnpm build && pnpm --filter @runway/scripts swap",
     "seller": "pnpm --filter @runway/config build && pnpm --filter @runway/seller dev",
     "data:buy": "pnpm build && pnpm --filter @runway/agent buy:once",
+    "plan:draft": "pnpm build && pnpm --filter @runway/agent plan:draft",
     "ens:policy-record": "pnpm build && pnpm --filter @runway/scripts ens:policy-record"
   },
   "devDependencies": {
