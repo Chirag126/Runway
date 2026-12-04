@@ -22,3 +22,22 @@ export function hashCanonical(value: unknown): Hex32 {
 export function isHex32(v: unknown): v is Hex32 {
   return typeof v === "string" && /^0x[0-9a-f]{64}$/.test(v);
 }
+
+/** ENS labelhash: keccak256 of the UTF-8 label. */
+export function labelhash(label: string): Hex32 {
+  return keccak256(label);
+}
+
+/** ENS namehash (EIP-137). Expects an already-normalized name (lowercase ASCII labels in Runway). */
+export function namehash(name: string): Hex32 {
+  let node = new Uint8Array(32);
+  if (name === "") return toHex(node);
+  for (const label of name.split(".").reverse()) {
+    const lh = Buffer.from(labelhash(label).slice(2), "hex");
+    const buf = new Uint8Array(64);
+    buf.set(node, 0);
+    buf.set(lh, 32);
+    node = Buffer.from(keccak256(buf).slice(2), "hex");
+  }
+  return toHex(node);
+}

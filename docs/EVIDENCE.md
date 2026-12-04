@@ -116,7 +116,13 @@ Filled from `packages/config/deployments/testnet.json` and the script output.
 - `pnpm plan break-test`: pause schedule, broken-chain evidence, unpause schedule, watchdog re-arm tx, restored
   self-fired check. Fill in after the run.
 
-## 8. Verify runs
+## 8. Phase 9 proofs (Sepolia)
+
+- `pnpm ens:setup`: transfer tx (if any), resolver + UserRegistry proxy deploy txs, ONE Safe batch tx, agent
+  `report.status` write tx, the denied calls' error names, and Universal Resolver read-back with `policy-hash`
+  verified. Fill in after the run (Etherscan links are printed).
+
+## 9. Verify runs
 
 Run `pnpm verify:network` twice and paste `.verify/testnet-latest.md` below each time.
 

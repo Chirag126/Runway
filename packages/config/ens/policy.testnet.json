@@ -1,0 +1,13 @@
+{
+  "runway-target": "12",
+  "max-trade": "500",
+  "auto-approve-limit": "100",
+  "min-cash-reserve": "1000",
+  "allowed-protocols": "saucerswap-v1",
+  "max-slippage": "100",
+  "heartbeat-timeout": "3600",
+  "data-budget": "5",
+  "policy-version": "1",
+  "monthly-burn": "2000",
+  "upcoming-payments": "[{\"due\":\"2027-01-01T00:00:00Z\",\"amount\":\"1500\",\"memo\":\"payroll\"},{\"due\":\"2027-01-15T00:00:00Z\",\"amount\":\"300\",\"memo\":\"infra\"}]"
+}

@@ -24,7 +24,9 @@
     "dex:swap": "pnpm build && pnpm --filter @runway/scripts dex:swap",
     "guards:deploy": "pnpm build && forge build --root contracts && pnpm --filter @runway/scripts guards:deploy",
     "plan:deploy": "pnpm build && forge build --root contracts && pnpm --filter @runway/scripts plan:deploy",
-    "plan": "pnpm build && pnpm --filter @runway/scripts plan"
+    "plan": "pnpm build && pnpm --filter @runway/scripts plan",
+    "ens:setup": "pnpm build && pnpm --filter @runway/scripts ens:setup",
+    "ens:check": "pnpm build && pnpm --filter @runway/scripts ens:check"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

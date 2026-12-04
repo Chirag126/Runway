@@ -36,6 +36,8 @@ export const networkConstantsSchema = z.object({
     ethRegistrar: evmAddress,
     permissionedResolverImpl: evmAddress,
     verifiableFactory: evmAddress,
+    /** UserRegistry implementation for subname registries (VerifiableFactory proxy). Sepolia only for now. */
+    userRegistryImpl: evmAddress.optional(),
   }),
   oracle: z.object({
     /** Chainlink HBAR/USD push feed on Hedera. Mainnet must be supplied via HBAR_USD_FEED_ADDRESS. */
@@ -97,6 +99,7 @@ const RAW_NETWORKS: Record<NetworkName, NetworkConstants> = {
       ethRegistrar: "0xf633e7fc17e2bbe0d0965d18ec1821dcb754a3d3",
       permissionedResolverImpl: "0x115eb53f0c60696633855f90b138178fb40b2b2c",
       verifiableFactory: "0xda70306c98e97ece36f997a21368e53298572991",
+      userRegistryImpl: "0x9bd8a88719068d09ecee662f36c0e3856708366a",
     },
     oracle: {
       hbarUsdFeed: "0x59bC155EB6c6C415fE43255aF66EcF0523c92B4a",
