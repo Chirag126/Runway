@@ -19,7 +19,18 @@ const ERC1271_ABI = [
   { type: "function", name: "isValidSignature", stateMutability: "view", inputs: [{ name: "hash", type: "bytes32" }, { name: "signature", type: "bytes" }], outputs: [{ type: "bytes4" }] },
 ] as const;
 
-export function ensReader(o: { rpcUrl: string; universalResolver: Address }) {
+/** Explicit interface: keeps viem's internal client types out of this package's declarations. */
+export interface EnsReader {
+  resolverOf(name: string): Promise<Address | null>;
+  text(name: string, key: string): Promise<string>;
+  /** ENSIP-24 data record ("0x" when absent). */
+  data(name: string, key: string): Promise<Hex>;
+  /** ETH address record via the Universal Resolver (null when unset). */
+  addr(name: string): Promise<Address | null>;
+  readPolicy(name: string): Promise<PolicyResult & { raw: Record<string, string> }>;
+}
+
+export function ensReader(o: { rpcUrl: string; universalResolver: Address }): EnsReader {
   const client = createPublicClient({ transport: http(o.rpcUrl, { timeout: 30_000 }) });
   const resolvers = new Map<string, Address | null>();
   async function resolverOf(name: string): Promise<Address | null> {
@@ -42,7 +53,10 @@ export function ensReader(o: { rpcUrl: string; universalResolver: Address }) {
     for (const k of [...POLICY_KEYS, POLICY_HASH_KEY]) raw[k] = await text(name, k);
     return { ...verifyPolicy(raw), raw };
   }
-  return { client, resolverOf, text, data, readPolicy };
+  async function addr(name: string): Promise<Address | null> {
+    return (await client.getEnsAddress({ name, universalResolverAddress: o.universalResolver })) ?? null;
+  }
+  return { resolverOf, text, data, addr, readPolicy };
 }
 
 /** ecrecover / code / ERC-1271 on the account's chain (Hedera JSON-RPC relay for chain 295/296). */
@@ -76,7 +90,7 @@ export interface BoardBinding {
 
 /** The full check the agent runs before acting: consents verify AND equal the treasury's threshold key. */
 export async function readBoardBinding(o: {
-  reader: ReturnType<typeof ensReader>;
+  reader: EnsReader;
   name: string;
   nameChainId: bigint;
   accountChainId: bigint;
