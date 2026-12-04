@@ -1,0 +1,45 @@
+{
+  "schema": "runway.plan/1",
+  "network": "testnet",
+  "version": 1,
+  "treasury": "0.0.11718021",
+  "policyHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+  "budgetTinybar": "2000000000",
+  "heartbeatTimeoutSec": 3600,
+  "oracle": {
+    "maxAgeSec": 172800,
+    "maxMoveBps": 2000,
+    "recoveryReads": 3,
+    "dexBandBps": 300
+  },
+  "limits": {
+    "maxPerExecutionTinybar": "500000000",
+    "dailyCapTinybar": "1000000000",
+    "maxSlippageBps": 100
+  },
+  "rules": [
+    {
+      "id": "floor-2000bps",
+      "mode": "ALWAYS",
+      "triggerBelowE8": "3957339",
+      "stopAboveE8": "4353073",
+      "action": "SELL_HBAR_FOR_USDC",
+      "trancheBps": 1000,
+      "tranches": 3,
+      "intervalSec": 3600
+    },
+    {
+      "id": "fallback-1000bps",
+      "mode": "FALLBACK",
+      "triggerBelowE8": "4452006",
+      "stopAboveE8": "4847740",
+      "action": "SELL_HBAR_FOR_USDC",
+      "trancheBps": 500,
+      "tranches": 2,
+      "intervalSec": 1800
+    }
+  ],
+  "summary": "Reference $0.04947. If HBAR falls 20% (to $0.03957) sell 10% of spendable HBAR per hour, max 3 tranches. If Runway's heartbeat is older than 3600s and HBAR falls 10%, sell 5% per 30 min, max 2. Output USDC goes to the treasury.",
+  "notes": "Phase 7 sample: policy not yet published in ENS (Phases 9-10).",
+  "createdAt": "2026-12-04T05:03:09Z"
+}

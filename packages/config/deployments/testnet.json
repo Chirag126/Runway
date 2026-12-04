@@ -37,6 +37,27 @@
       "at": "2026-12-03T21:34:59.331Z"
     }
   },
+  "plans": {
+    "factory": {
+      "address": "0x83738d71671678ddb9abe808ef08bfef5ae3fce4",
+      "id": "0.0.11723568",
+      "tx": "0xe52c4435213d31cb6ca8704d0415d91268c58693077d1222120b571ad8df9509",
+      "at": "2026-12-04T05:03:17.082Z"
+    },
+    "items": [
+      {
+        "address": "0x3536d23474dcb8325e3504d3f7daae44ad907d30",
+        "id": "0.0.11723569",
+        "tx": "0x66459bd990195b91ccb7d07072a1db82ec0661229aaff1fc07c949426101fd70",
+        "at": "2026-12-04T05:03:24.434Z",
+        "planHash": "0x31e8f2f4a6563c04fe597a5b795d8f3e21e5ca8a71737921a0e46814ce65278c",
+        "version": 1,
+        "planFile": "packages/config/deployments/plans/testnet-v1.json",
+        "fundingMode": "allowance",
+        "registerTx": "0x56e69b4df31772e91b058fbd7132306cd9012a911ec44e937302cf48606a604c"
+      }
+    ]
+  },
   "topics": {
     "decisions": {
       "id": "0.0.11718228",
