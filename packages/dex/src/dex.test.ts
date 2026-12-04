@@ -184,3 +184,28 @@ test("adapter: V1 router quote must equal reserve maths; V2 tiers without pools 
   routerSkew = 1n;
   await assert.rejects(() => ad.quotes("HBAR_TO_TOKEN", USDC, 100_000_000n), /router quote/);
 });
+
+test("alignSwap: one swap moves the pool mid price to the oracle within a few bps (both directions)", async () => {
+  const { alignSwap, isqrt, v1HbarPriceFromReserves } = await import("./align.js");
+  const { v1AmountOut } = await import("./v1.js");
+  assert.equal(isqrt(10n ** 30n), 10n ** 15n);
+  assert.equal(isqrt(99n), 9n);
+  // the live testnet pool after seeding: 412.8191 HBAR / 20 rtUSD ($0.04845) vs oracle $0.04881162
+  const rH = 41_281_910_000n;
+  const rU = 20_000_000n;
+  const target = 4_881_162n;
+  const s = alignSwap(rH, rU, target)!;
+  assert.equal(s.direction, "TOKEN_TO_HBAR");
+  assert.ok(s.gapBps >= 70 && s.gapBps <= 80, String(s.gapBps));
+  const out = v1AmountOut(s.amountIn, { reserveIn: rU, reserveOut: rH });
+  const after = v1HbarPriceFromReserves(rH - out, rU + s.amountIn);
+  const missBps = Number(((after > target ? after - target : target - after) * 10_000n) / target);
+  assert.ok(missBps <= 5, `after ${after} vs ${target}: ${missBps} bps`);
+  // mirror case: pool price above the oracle -> sell HBAR
+  const up = alignSwap(rH, 21_000_000n, target)!;
+  assert.equal(up.direction, "HBAR_TO_TOKEN");
+  const outU = v1AmountOut(up.amountIn, { reserveIn: rH, reserveOut: 21_000_000n });
+  const afterU = v1HbarPriceFromReserves(rH + up.amountIn, 21_000_000n - outU);
+  assert.ok(Number(((afterU > target ? afterU - target : target - afterU) * 10_000n) / target) <= 5);
+  assert.equal(alignSwap(rH, rU, v1HbarPriceFromReserves(rH, rU)), null, "already aligned");
+});

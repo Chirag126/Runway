@@ -99,11 +99,15 @@ export const FEE_AND_MARGIN_BPS = 40;
 
 /**
  * Largest HBAR sale (USD value) the pool can absorb within the policy's max slippage, or null with no pool.
- * Impact budget = max-slippage - fee - margin; uses the same constant-product maths as @runway/dex.
+ * Slippage is measured against the ORACLE, so a pool whose mid price is already below the oracle uses up part of the
+ * budget: impact budget = max-slippage - fee - margin - (oracle - pool mid, when the pool is lower). Same
+ * constant-product maths as @runway/dex. 0 means even a tiny sale would breach max slippage.
  */
 export function liquidityCapUsd6(c: Pick<EngineContext, "pool" | "policy">, priceE8: bigint): bigint | null {
   if (!c.pool) return null;
-  const budget = c.policy.maxSlippageBps - FEE_AND_MARGIN_BPS;
+  const mid = (c.pool.reserveUsd6 * 10_000_000_000n) / c.pool.reserveTinybar;
+  const gapBps = mid < priceE8 ? Number(((priceE8 - mid) * 10_000n + priceE8 - 1n) / priceE8) : 0;
+  const budget = c.policy.maxSlippageBps - FEE_AND_MARGIN_BPS - gapBps;
   if (budget <= 0) return 0n;
   return hbarValueUsd6(v1MaxInForImpact(c.pool.reserveTinybar, BigInt(budget)), priceE8);
 }
@@ -137,7 +141,7 @@ export function baseline(c: EngineContext): Proposal {
   if (view.shortfallUsd6 > 0n) {
     const amt = size(view.shortfallUsd6);
     if (amt > 0n) return { source: "baseline", action: "derisk", amountUsd6: amt, maxSlippageBps: policy.maxSlippageBps, venue, note: "USDC below reserve + payments due in 30 days" };
-    return hold("baseline", "reserve shortfall but no spendable HBAR", policy);
+    return hold("baseline", liq === 0n ? "reserve shortfall but the pool is too far from the oracle to sell within max slippage" : "reserve shortfall but no spendable HBAR", policy);
   }
   const stressed = view.stressedRunwayMilliMonths!;
   if (stressed < view.targetMilliMonths) {
@@ -147,7 +151,7 @@ export function baseline(c: EngineContext): Proposal {
     const want = (gain * 10_000n + BigInt(STRESS_DROP_BPS) - 1n) / BigInt(STRESS_DROP_BPS);
     const amt = size(want);
     if (amt > 0n) return { source: "baseline", action: "derisk", amountUsd6: amt, maxSlippageBps: policy.maxSlippageBps, venue, note: "stressed runway (-30%) below target" };
-    return hold("baseline", "stressed runway below target but no spendable HBAR", policy);
+    return hold("baseline", liq === 0n ? "stressed runway below target but the pool is too far from the oracle to sell within max slippage" : "stressed runway below target but no spendable HBAR", policy);
   }
   return hold("baseline", "runway at or above target under -30% stress", policy);
 }
