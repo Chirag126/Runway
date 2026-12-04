@@ -12,6 +12,8 @@ const txId = z.string().regex(/^\d+\.\d+\.\d+@\d+\.\d+(\/\d+)?$/, "expected a He
 const iso = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/);
 
 const created = z.object({ id: hederaId, tx: txId, at: iso });
+const evmAddr = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
+const contractDep = z.object({ address: evmAddr, id: hederaId, tx: z.string(), at: iso });
 
 export const deploymentSchema = z.object({
   network: z.enum(NETWORK_NAMES),
@@ -44,6 +46,24 @@ export const deploymentSchema = z.object({
       allowance: z
         .object({ outcome: z.enum(["direct", "agent-pull-fallback"]), pullRc: z.number().int(), returnRc: z.number().int(), tx: z.string(), at: iso })
         .optional(),
+    })
+    .optional(),
+  /** Phase 7+: PlanFactory (registry) and every RunwayPlan deployed for this treasury, newest last. */
+  plans: z
+    .object({
+      factory: contractDep.optional(),
+      items: z
+        .array(
+          contractDep.extend({
+            planHash: z.string().regex(/^0x[0-9a-f]{64}$/),
+            version: z.number().int().positive(),
+            /** Repo path of the plan JSON whose hash this contract carries. */
+            planFile: z.string(),
+            fundingMode: z.enum(["allowance", "escrow"]),
+            registerTx: z.string().nullable(),
+          }),
+        )
+        .default([]),
     })
     .optional(),
   topics: z

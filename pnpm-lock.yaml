@@ -56,6 +56,9 @@ importers:
       '@runway/config':
         specifier: workspace:*
         version: link:../packages/config
+      '@runway/core':
+        specifier: workspace:*
+        version: link:../packages/core
       '@runway/dex':
         specifier: workspace:*
         version: link:../packages/dex

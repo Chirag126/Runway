@@ -13,11 +13,13 @@
     "dex:seed": "tsx seed-pool.ts",
     "dex:quote": "tsx dex-quote.ts",
     "dex:swap": "tsx dex-swap.ts",
-    "guards:deploy": "tsx deploy-guards.ts"
+    "guards:deploy": "tsx deploy-guards.ts",
+    "plan:deploy": "tsx deploy-plan.ts"
   },
   "dependencies": {
     "@hiero-ledger/sdk": "^2.87.0",
     "@runway/config": "workspace:*",
+    "@runway/core": "workspace:*",
     "@runway/dex": "workspace:*",
     "@runway/hedera": "workspace:*",
     "viem": "^2.38.0"

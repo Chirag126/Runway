@@ -22,7 +22,8 @@
     "dex:seed": "pnpm build && pnpm --filter @runway/scripts dex:seed",
     "dex:quote": "pnpm build && pnpm --filter @runway/scripts dex:quote",
     "dex:swap": "pnpm build && pnpm --filter @runway/scripts dex:swap",
-    "guards:deploy": "pnpm build && forge build --root contracts && pnpm --filter @runway/scripts guards:deploy"
+    "guards:deploy": "pnpm build && forge build --root contracts && pnpm --filter @runway/scripts guards:deploy",
+    "plan:deploy": "pnpm build && forge build --root contracts && pnpm --filter @runway/scripts plan:deploy"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

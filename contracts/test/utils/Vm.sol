@@ -7,6 +7,11 @@ interface Vm {
     function warp(uint256 newTimestamp) external;
     function deal(address account, uint256 newBalance) external;
     function prank(address msgSender) external;
+    function readFile(string calldata path) external view returns (string memory data);
+    function parseJsonUint(string calldata json, string calldata key) external pure returns (uint256);
+    function parseJsonString(string calldata json, string calldata key) external pure returns (string memory);
+    function parseJsonBool(string calldata json, string calldata key) external pure returns (bool);
+    function keyExistsJson(string calldata json, string calldata key) external view returns (bool);
 }
 
 abstract contract TestBase {
@@ -18,6 +23,14 @@ abstract contract TestBase {
 
     function assertEq(uint256 a, uint256 b, string memory why) internal pure {
         if (a != b) revert(string.concat(why, ": ", _u(a), " != ", _u(b)));
+    }
+
+    function str(uint256 v) internal pure returns (string memory) {
+        return _u(v);
+    }
+
+    function assertEqStr(string memory a, string memory b, string memory why) internal pure {
+        if (keccak256(bytes(a)) != keccak256(bytes(b))) revert(string.concat(why, ": ", a, " != ", b));
     }
 
     function _u(uint256 v) private pure returns (string memory s) {
