@@ -131,6 +131,12 @@
         "safeNonce": 3,
         "calls": 1,
         "at": "2026-12-04T11:07:49.823Z"
+      },
+      {
+        "tx": "0xb0d9a7d72c0ee3276bffe1e97fe273e141500924362805daedc2cede2d1218f0",
+        "safeNonce": 4,
+        "calls": 1,
+        "at": "2026-12-04T13:31:13.467Z"
       }
     ],
     "agent": {
@@ -140,15 +146,16 @@
         "report.runway",
         "report.last-check",
         "report.last-action",
-        "report.updated"
+        "report.updated",
+        "buy.hbar-volatility"
       ]
     },
     "roleTest": {
-      "writeTx": "0xb2be38e19fa36a594c61069fb2abad5a0cdc9255d12992361fc3f3ff20d9f348",
+      "writeTx": "0x58400f9753667ab955ef767bcd07a44b4aa7defb7178b5a91a60d48e3e4c7209",
       "key": "report.status",
       "deniedKey": "max-trade",
       "deniedError": "EACUnauthorizedAccountRoles",
-      "at": "2026-12-04T11:08:04.402Z"
+      "at": "2026-12-04T13:31:29.124Z"
     },
     "identity": {
       "accountChainId": 296,
