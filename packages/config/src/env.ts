@@ -102,6 +102,8 @@ export const ROLES = {
       "BOARD2_PRIVATE_KEY",
       "BOARD3_PRIVATE_KEY",
       "AGENT_PRIVATE_KEY",
+      // pnpm ens:live derives the CCIP-Read signer address from it (the same key is set on runway-web)
+      "GATEWAY_SIGNER_PRIVATE_KEY",
       ...OVERRIDES,
     ],
   },
