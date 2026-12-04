@@ -29,6 +29,7 @@
     "ens:check": "pnpm build && pnpm --filter @runway/scripts ens:check",
     "ens:identity": "pnpm build && pnpm --filter @runway/scripts ens:identity",
     "agent:audit": "pnpm build && pnpm --filter @runway/scripts agent:audit",
+    "swap": "pnpm build && pnpm --filter @runway/scripts swap",
     "ens:policy-record": "pnpm build && pnpm --filter @runway/scripts ens:policy-record"
   },
   "devDependencies": {

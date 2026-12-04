@@ -2,7 +2,8 @@
 // on the treasury, and prove (on testnet) whether a contract can spend that allowance directly.
 //   cd contracts; forge build; cd ..
 //   pnpm guards:deploy                    deploy (idempotent: skips what deployments/<net>.json has)
-//   pnpm guards:deploy --allowance-hbar 5 --probe-hbar 1
+//   pnpm guards:deploy --allowance-hbar 5 --probe-hbar 1 [--board-max-per-swap-hbar 5000]
+// Idempotent: re-run after pnpm dex:seed to set the pool on OracleGuard and BoardSwap (Phase 14).
 // Outcome is recorded in deployments: allowance.outcome = "direct" | "agent-pull-fallback".
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
@@ -113,6 +114,21 @@ async function main(): Promise<number> {
     await send(op, oracleAddr, oracleArt.abi, "setPair", [pool], "setPair");
     console.log(`  OracleGuard pair -> ${pool}`);
   } else if (!pool) console.log("  OracleGuard pair: not set yet (no seeded pool; every check returns NO_DEX until pnpm dex:seed, then re-run)");
+
+  // ---- 3b. BoardSwap (Phase 14): scheduled, board-approved swaps; callable only by the treasury ----
+  const boardArt = artifact("BoardSwap");
+  const boardMaxPerSwap = BigInt(Math.round(Number(args["board-max-per-swap-hbar"] ?? 5000) * 1e8));
+  if (!d.guards?.boardSwap) {
+    const dep = await deploy(boardArt, [treasury, router, whbar, usdc, o.hbarUsdFeed, o.maxAgeSec, o.maxMoveBps, o.recoveryReads, o.dexBandBps, maxSlippageBps, boardMaxPerSwap], "BoardSwap");
+    d = { ...d, guards: { ...d.guards, boardSwap: dep } };
+    saveDeployment(d);
+  } else console.log(`  [skip] BoardSwap ${d.guards.boardSwap.id}`);
+  const boardAddr = d.guards!.boardSwap!.address as Address;
+  const boardCfg = (await op.pub.readContract({ address: boardAddr, abi: boardArt.abi, functionName: "config" })) as { pair: Address };
+  if (pool && /^0x0{40}$/i.test(boardCfg.pair)) {
+    await send(op, boardAddr, boardArt.abi, "setPair", [pool], "BoardSwap.setPair");
+    console.log(`  BoardSwap pair -> ${pool}`);
+  } else if (!pool) console.log("  BoardSwap pair: not set yet (no seeded pool)");
 
   // ---- 4. board grants SwapGuard an HBAR allowance on the treasury ----
   const allowanceHbar = Number(args["allowance-hbar"] ?? 5);

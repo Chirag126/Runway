@@ -5,7 +5,7 @@ import { parsePolicy, type Policy } from "@runway/core";
 import { encodeEnvelope, type HcsEnvelope } from "@runway/hedera";
 import { observedBurn, type MirrorTx } from "./engine/burn.js";
 import { decisionKey, GAS_RESERVE_TINYBAR, runCycle, type Proposer, type TreasuryObservation } from "./engine/cycle.js";
-import { baseline, decide, runwayView, validate, type EngineContext, type LlmOutcome, type Proposal } from "./engine/engine.js";
+import { baseline, decide, liquidityCapUsd6, runwayView, validate, type EngineContext, type LlmOutcome, type Proposal } from "./engine/engine.js";
 import { geminiProposer } from "./engine/gemini.js";
 import { anthropicProposer, llmProvider } from "./engine/llm.js";
 import { guardPrice, type FeedReading, type GuardConfig, type Pool } from "./engine/price.js";
@@ -174,10 +174,13 @@ test("decide: LLM off -> deterministic baseline; LLM error -> baseline; everythi
   assert.equal(off.status, "needs-approval");
   const err = decide(ctx(), { kind: "error", error: "HTTP 529" });
   assert.equal(err.chosen.source, "baseline");
-  const none = decide(ctx({ pool: THIN }), llm("derisk", 80));
-  assert.equal(none.status, "hold");
-  assert.deepEqual(none.considered.map((c) => c.codes), [["SLIPPAGE"], ["SLIPPAGE"]]);
-  assert.match(none.chosen.note, /every proposal was rejected/);
+  // thin pool: the LLM's 80 USDC is refused for slippage; the baseline sizes to what the pool absorbs
+  const thin = decide(ctx({ pool: THIN }), llm("derisk", 80));
+  assert.deepEqual(thin.considered.map((c) => c.codes), [["SLIPPAGE"], []]);
+  assert.equal(thin.chosen.source, "baseline");
+  assert.ok(thin.chosen.amountUsd6 > 0n && thin.chosen.amountUsd6 <= liquidityCapUsd6(ctx({ pool: THIN }), PRICE)!);
+  assert.equal(thin.status, "execute", "small enough for the allowance path");
+  assert.ok(thin.validation.expectedOut! >= thin.validation.minOut!);
   const testnetToday = decide(ctx({ pool: null }), { kind: "off" });
   assert.equal(testnetToday.status, "hold");
   assert.deepEqual(testnetToday.considered[0]!.codes, ["NO_LIQUIDITY"]);
@@ -387,7 +390,23 @@ test("gemini client: structured-output request; blocked, truncated, HTTP errors 
   assert.equal((await run(reply(200, cand("{\"action\":\"moon\"}")))).kind, "malformed");
   assert.equal((await run(reply(200, { candidates: [] }))).kind, "malformed");
   const e = await run(reply(429, { error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "quota" } }));
-  assert.ok(e.kind === "error" && /429 RESOURCE_EXHAUSTED/.test(e.error));
+  assert.ok(e.kind === "error" && /429 RESOURCE_EXHAUSTED: quota/.test(e.error));
+
+  // HTTP 400 on responseFormat -> one retry with the legacy responseMimeType + responseSchema form
+  const bodies: Record<string, unknown>[] = [];
+  const legacyOk = async (_u: string, init: RequestInit) => {
+    const b = JSON.parse(String(init.body)) as { generationConfig: Record<string, unknown> };
+    bodies.push(b.generationConfig);
+    return b.generationConfig.responseFormat
+      ? new Response(JSON.stringify({ error: { code: 400, status: "INVALID_ARGUMENT", message: 'Unknown name "responseFormat"' } }), { status: 400 })
+      : new Response(JSON.stringify(cand(good)), { status: 200 });
+  };
+  assert.equal((await run(legacyOk)).kind, "ok");
+  assert.equal(bodies.length, 2);
+  assert.equal(bodies[1]!.responseMimeType, "application/json");
+  assert.equal((bodies[1]!.responseSchema as Record<string, unknown>).additionalProperties, undefined);
+  const both400 = await run(reply(400, { error: { code: 400, status: "INVALID_ARGUMENT", message: "API key not valid" } }));
+  assert.ok(both400.kind === "error" && /INVALID_ARGUMENT: API key not valid \| legacy: HTTP 400/.test(both400.error), both400.kind === "error" ? both400.error : "");
   const t = await run(async () => {
     throw new DOMException("timed out", "TimeoutError");
   });

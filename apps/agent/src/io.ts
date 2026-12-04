@@ -1,6 +1,6 @@
 // Real ports for the agent: Hedera mirror + JSON-RPC relay (plan contract), HCS via the SDK, ENS on Sepolia.
 // Only the agent key is used (never a board key). Without AGENT_PRIVATE_KEY every write port is disabled.
-import { TopicId, TopicMessageSubmitTransaction, type Client } from "@hiero-ledger/sdk";
+import { ContractExecuteTransaction, ContractId, Hbar, AccountId, ScheduleCreateTransaction, Timestamp, TopicId, TopicMessageSubmitTransaction, type Client } from "@hiero-ledger/sdk";
 import { hederaIdToEvmAddress, loadConfig, loadDeployment, type Deployment } from "@runway/config";
 import { dnsEncode } from "@runway/core";
 import { jsonRpcEthCall, v1GetPair, v1GetReserves, type Hex as DexHex } from "@runway/dex";
@@ -8,7 +8,7 @@ import { HEDERA_CHAIN_ID } from "@runway/ens";
 import { ensReader, readBoardBinding, viemConsentChecks } from "@runway/ens/client";
 import { decodeMirrorMessage, encodeEnvelope, MirrorClient, type HcsEnvelope } from "@runway/hedera";
 import { createClient, executeOk, parseEcdsaPrivateKey } from "@runway/hedera/sdk";
-import { createPublicClient, createWalletClient, encodeFunctionData, http, type Address, type Hex } from "viem";
+import { createPublicClient, createWalletClient, decodeEventLog, encodeFunctionData, http, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { hedera, hederaTestnet, mainnet, sepolia } from "viem/chains";
 import type { MirrorTx } from "./engine/burn.js";
@@ -33,6 +33,37 @@ const FEED_ABI = [
     stateMutability: "view",
     inputs: [],
     outputs: [{ name: "roundId", type: "uint80" }, { name: "answer", type: "int256" }, { name: "startedAt", type: "uint256" }, { name: "updatedAt", type: "uint256" }, { name: "answeredInRound", type: "uint80" }],
+  },
+] as const;
+const SWAP_GUARD_ABI = [
+  { type: "function", name: "maxPerSwapTinybar", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
+  {
+    type: "function",
+    name: "swapFromAllowance",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "amount", type: "uint256" }, { name: "routerArg", type: "address" }, { name: "token", type: "address" }, { name: "recipient", type: "address" }],
+    outputs: [{ name: "out", type: "uint256" }],
+  },
+  {
+    type: "event",
+    name: "Swapped",
+    inputs: [
+      { name: "amountInTinybar", type: "uint256", indexed: false },
+      { name: "amountOutUsdc6", type: "uint256", indexed: false },
+      { name: "minOutUsdc6", type: "uint256", indexed: false },
+      { name: "priceE8", type: "uint256", indexed: false },
+      { name: "fromAllowance", type: "bool", indexed: false },
+    ],
+  },
+] as const;
+const BOARD_SWAP_ABI = [
+  { type: "function", name: "maxPerSwapTinybar", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
+  {
+    type: "function",
+    name: "swapHbarForUsdc",
+    stateMutability: "payable",
+    inputs: [{ name: "ref", type: "bytes32" }, { name: "minOutFloor", type: "uint256" }, { name: "notAfter", type: "uint256" }],
+    outputs: [{ name: "out", type: "uint256" }],
   },
 ] as const;
 const SAFE_ABI = [{ type: "function", name: "getThreshold", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] }] as const;
@@ -130,6 +161,73 @@ export function createRuntime(log: (s: string) => void): AgentRuntime {
       : anthropicProposer({ apiKey: env.LLM_API_KEY, model: llmModel });
   const treasuryId = deployment.treasury?.id ?? null;
 
+  // ---- execution paths (Phase 14) ----
+  const guards = deployment.guards;
+  async function readAllowanceRemaining(owner: string, spender: string): Promise<bigint> {
+    const r = await mirror.get<{ allowances?: { spender: string; amount: number }[] } | { spender: string; amount: number }[]>(
+      `/api/v1/accounts/${owner}/allowances/crypto?spender.id=${spender}`,
+    );
+    const list = Array.isArray(r) ? r : (r?.allowances ?? []);
+    return BigInt(list.find((a) => a.spender === spender)?.amount ?? 0);
+  }
+  const execution: Ports["execution"] = treasuryId && guards?.swapGuard
+    ? {
+        async limits() {
+          const sg = guards.swapGuard!;
+          const [cap, remaining, boardCap] = await Promise.all([
+            hed.readContract({ address: sg.address as Address, abi: SWAP_GUARD_ABI, functionName: "maxPerSwapTinybar" }),
+            readAllowanceRemaining(treasuryId, sg.id),
+            guards.boardSwap ? hed.readContract({ address: guards.boardSwap.address as Address, abi: BOARD_SWAP_ABI, functionName: "maxPerSwapTinybar" }) : Promise.resolve(null),
+          ]);
+          return { swapGuard: guards.allowance?.outcome === "direct", allowanceCapTinybar: cap, allowanceRemainingTinybar: remaining, boardSwapCapTinybar: boardCap };
+        },
+        async swapAllowance(amountTinybar) {
+          if (!hedWallet) throw new Error("no agent key");
+          const tx = await hedWallet.writeContract({
+            address: guards.swapGuard!.address as Address,
+            abi: SWAP_GUARD_ABI,
+            functionName: "swapFromAllowance",
+            args: [amountTinybar, A(net.saucerswap.v1Router), A(usdcId), A(treasuryId)],
+            gas: 1_500_000n,
+          } as never);
+          const r = await hed.waitForTransactionReceipt({ hash: tx, timeout: 120_000 });
+          if (r.status !== "success") throw new Error(`swapFromAllowance reverted: ${tx}`);
+          let outUsd6: bigint | null = null;
+          for (const l of r.logs) {
+            try {
+              const ev = decodeEventLog({ abi: SWAP_GUARD_ABI, data: l.data, topics: l.topics as [Hex, ...Hex[]] });
+              if (ev.eventName === "Swapped") outUsd6 = (ev.args as unknown as { amountOutUsdc6: bigint }).amountOutUsdc6;
+            } catch {
+              /* other logs */
+            }
+          }
+          return { tx, outUsd6 };
+        },
+        async createSchedule(a) {
+          if (!key) throw new Error("no agent key");
+          if (!guards.boardSwap) throw new Error("BoardSwap not deployed");
+          const data = encodeFunctionData({ abi: BOARD_SWAP_ABI, functionName: "swapHbarForUsdc", args: [a.ref as Hex, 0n, BigInt(a.notAfter)] });
+          const inner = new ContractExecuteTransaction()
+            .setContractId(ContractId.fromString(guards.boardSwap.id))
+            .setGas(1_000_000)
+            .setPayableAmount(Hbar.fromTinybars(a.amountTinybar.toString()))
+            .setFunctionParameters(Buffer.from(data.slice(2), "hex"));
+          // The agent creates and pays for the schedule; the treasury pays for (and funds) the swap once the
+          // board's threshold has signed. The agent key is not part of the treasury key, so it cannot execute it.
+          const create = new ScheduleCreateTransaction()
+            .setScheduledTransaction(inner)
+            .setPayerAccountId(AccountId.fromString(treasuryId))
+            .setScheduleMemo(a.memo.slice(0, 100))
+            .setExpirationTime(Timestamp.fromDate(new Date(a.notAfter * 1000)))
+            .setWaitForExpiry(false);
+          const r = await executeOk(create, sdkClient(), "ScheduleCreate swap");
+          const id = r.receipt.scheduleId?.toString();
+          if (!id) throw new Error("ScheduleCreate receipt has no schedule id");
+          return { scheduleId: id, tx: r.txId };
+        },
+      }
+    : undefined;
+
   const ports: Ports = {
     agentId,
     network: cfg.network,
@@ -214,6 +312,7 @@ export function createRuntime(log: (s: string) => void): AgentRuntime {
 
     readReport: () => reader.text(ensName, "report.status"),
 
+    ...(execution ? { execution } : {}),
     ...(treasuryId
       ? {
           decisions: {

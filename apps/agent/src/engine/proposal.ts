@@ -65,7 +65,7 @@ const usd = (v: bigint | null) => (v === null ? null : formatUnits(v, 6, 2));
 const months = (mm: bigint | null) => (mm === null ? null : formatUnits(mm, 3, 2));
 
 /** Compact, number-only context for the model. */
-export function promptContext(policy: Policy, h: Holdings, price: PriceSnapshot, view: RunwayView, spendableUsd6: bigint, poolExists: boolean, nowSec: number) {
+export function promptContext(policy: Policy, h: Holdings, price: PriceSnapshot, view: RunwayView, spendableUsd6: bigint, poolExists: boolean, nowSec: number, liquidityCapUsd6: bigint | null = null) {
   return {
     now: new Date(nowSec * 1000).toISOString(),
     price: price.ok ? { hbar_usd: formatUnits(price.priceE8, 8, 6), age_sec: price.ageSec, move_bps_since_last: price.moveBps } : { unusable: price.code },
@@ -85,7 +85,9 @@ export function promptContext(policy: Policy, h: Holdings, price: PriceSnapshot,
       allowed_protocols: policy.allowedProtocols,
       upcoming_payments: policy.upcomingPayments.map((p) => ({ due: new Date(p.due * 1000).toISOString(), usdc: usd(p.amountUsd6), memo: p.memo })),
     },
-    liquidity: poolExists ? "saucerswap-v1 WHBAR/USDC pool available" : "no pool: any swap will be refused",
+    liquidity: poolExists
+      ? { pool: "saucerswap-v1 WHBAR/USDC", max_derisk_within_slippage_usdc: usd(liquidityCapUsd6) }
+      : "no pool: any swap will be refused",
   };
 }
 
@@ -93,6 +95,6 @@ export const SYSTEM_PROMPT = [
   "You are the treasury agent for a small organisation whose treasury holds HBAR and USDC on Hedera.",
   "Goal: keep enough runway (months of spending) even if HBAR falls 30%, and never let USDC fall below the protected amount (minimum reserve plus payments due within 30 days).",
   "Choose exactly one action: hold, derisk (sell HBAR for USDC) or rebuy (buy HBAR with USDC).",
-  "Hard limits (a validator rejects anything outside them): amount at most max_trade_usdc; slippage at most max_slippage_bps; venue must be in allowed_protocols; derisk at most hbar_spendable_usd; rebuy must keep USDC at or above protected_usdc and the -30% runway at or above target.",
+  "Hard limits (a validator rejects anything outside them): amount at most max_trade_usdc; slippage at most max_slippage_bps; venue must be in allowed_protocols; derisk at most hbar_spendable_usd and at most liquidity.max_derisk_within_slippage_usdc; rebuy must keep USDC at or above protected_usdc and the -30% runway at or above target.",
   "Prefer hold when runway is comfortably above target. Reply only with the JSON object; keep the note to one short sentence.",
 ].join(" ");

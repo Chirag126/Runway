@@ -3,6 +3,7 @@
 import type { HcsEnvelope } from "@runway/hedera";
 import { decisionKey, decisionPayload, runCycle, type Proposer, type TreasuryObservation } from "./engine/cycle.js";
 import type { Decision } from "./engine/engine.js";
+import { APPROVAL_WINDOW_SEC, decisionRef, routeSwap, swapIntentKey, swapKey, type ExecLimits, type Route } from "./exec.js";
 import { decideHeartbeat, statusLine, type HeartbeatDecision, type Observation } from "./gating.js";
 import { heartbeatKey, withheldKey } from "./keys.js";
 import { addReading, applyMessages, emptyState, type AgentState, type LoggedMessage } from "./state.js";
@@ -30,6 +31,22 @@ export interface Ports {
   writeReport(status: string, updatedIso: string): Promise<{ tx: string }>;
   log(line: string): void;
   decisions?: DecisionPorts;
+  execution?: ExecutionPorts;
+}
+
+/** Execution wiring (Phase 14). Absent: decisions are logged but never executed. */
+export interface ExecutionPorts {
+  limits(): Promise<ExecLimits>;
+  /** SwapGuard.swapFromAllowance(amount, router, usdc, treasury) as the agent; resolves after the receipt. */
+  swapAllowance(amountTinybar: bigint): Promise<{ tx: string; outUsd6: bigint | null }>;
+  /** ScheduleCreate of BoardSwap.swapHbarForUsdc(ref, 0, notAfter) with payer = treasury and the HBAR attached. */
+  createSchedule(a: { amountTinybar: bigint; ref: string; notAfter: number; memo: string }): Promise<{ scheduleId: string; tx: string }>;
+}
+
+export interface ExecRecord {
+  decisionKey: string;
+  route: Route;
+  result: string;
 }
 
 export interface DecisionRecord {
@@ -56,6 +73,7 @@ export class Agent {
   /** Last status this process wrote: ENS reads can lag our own write by a block. */
   private reported: string | null = null;
   lastDecision: DecisionRecord | null = null;
+  lastExec: ExecRecord | null = null;
   /** Decision computed but not yet on HCS (retry the log, never re-decide or re-ask the LLM). */
   private pending: HcsEnvelope | null = null;
 
@@ -98,6 +116,7 @@ export class Agent {
       }
 
       await this.decisionStep(obs, actions);
+      await this.execStep(obs, actions);
 
       const status = statusLine(d, plan);
       if (obs.canWrite) {
@@ -154,6 +173,60 @@ export class Agent {
       }
     } catch (e) {
       actions.push(`decision error: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+    }
+  }
+
+  /**
+   * Execute the decision this process just logged, at most once: a swap-intent is written to HCS BEFORE any
+   * transaction, and a decision with an intent is never retried (a crash leaves the intent as the record).
+   */
+  private async execStep(obs: Awaited<ReturnType<Ports["observe"]>>, actions: string[]) {
+    const ex = this.p.execution;
+    const r = this.lastDecision;
+    if (!ex || !r || !r.logged || !obs.canWrite) return;
+    const done = swapKey(r.key);
+    const intent = swapIntentKey(r.key);
+    if (this.state.done.has(done) || this.state.done.has(intent)) return;
+    const env = (type: HcsEnvelope["type"], id: string, payload: Record<string, unknown>): HcsEnvelope => ({
+      schema: "runway.hcs/1",
+      network: this.p.network,
+      topic: "decisions",
+      type,
+      id,
+      ts: iso(obs.nowSec),
+      agent: this.p.agentId,
+      policyHash: (obs.policy.ok ? obs.policy.hash : null) as HcsEnvelope["policyHash"],
+      planHash: (obs.planHash ?? null) as HcsEnvelope["planHash"],
+      payload: { decision: r.key, ...payload },
+    });
+    try {
+      const route = routeSwap(r.decision, obs.board, await ex.limits());
+      if (!route) return;
+      if (route.path === "refused") {
+        await this.logOnce(env("swap-refused", done, { reason: route.reason.slice(0, 160) }), actions);
+        this.lastExec = { decisionKey: r.key, route, result: "refused" };
+        return;
+      }
+      const amount = route.amountTinybar.toString();
+      await this.logOnce(env("swap-intent", intent, { path: route.path, amountTinybar: amount, amountUsd6: r.decision.chosen.amountUsd6.toString(), ...(route.path === "schedule" ? { why: route.why } : {}) }), actions);
+      try {
+        if (route.path === "allowance") {
+          const res = await ex.swapAllowance(route.amountTinybar);
+          await this.logOnce(env("swap-executed", done, { path: "allowance", tx: res.tx, amountTinybar: amount, outUsd6: res.outUsd6?.toString() ?? null }), actions);
+          this.lastExec = { decisionKey: r.key, route, result: `executed tx ${res.tx}` };
+        } else {
+          const notAfter = obs.nowSec + APPROVAL_WINDOW_SEC;
+          const res = await ex.createSchedule({ amountTinybar: route.amountTinybar, ref: decisionRef(r.key), notAfter, memo: `runway swap ${r.key}` });
+          await this.logOnce(env("swap-scheduled", done, { path: "schedule", scheduleId: res.scheduleId, tx: res.tx, amountTinybar: amount, notAfter, ref: decisionRef(r.key) }), actions);
+          this.lastExec = { decisionKey: r.key, route, result: `scheduled ${res.scheduleId}; awaiting board signatures` };
+        }
+      } catch (e) {
+        const msg = e instanceof Error ? e.message.split("\n")[0]! : String(e);
+        await this.logOnce(env("swap-refused", done, { path: route.path, reason: `failed: ${msg.slice(0, 150)}` }), actions);
+        this.lastExec = { decisionKey: r.key, route, result: `failed: ${msg}` };
+      }
+    } catch (e) {
+      actions.push(`execution error: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
     }
   }
 

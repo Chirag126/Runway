@@ -9,7 +9,7 @@ export type TopicName = (typeof TOPICS)[number];
 
 /** Which message types may appear on which topic. "selftest" is a labelled connectivity check. */
 export const TOPIC_TYPES = {
-  decisions: ["decision", "purchase-receipt", "selftest"],
+  decisions: ["decision", "swap-intent", "swap-executed", "swap-scheduled", "swap-refused", "purchase-receipt", "selftest"],
   plans: ["plan-drafted", "plan-approved", "plan-deployed", "plan-executed", "heartbeat-sent", "heartbeat-withheld", "heartbeat-missed", "fallback-armed", "selftest"],
   governance: ["signer-mismatch", "policy-changed", "selftest"],
 } as const satisfies Record<TopicName, readonly string[]>;

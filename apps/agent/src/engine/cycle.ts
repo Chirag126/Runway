@@ -2,7 +2,7 @@
 // so a restarted agent rebuilds the oracle guard's reference and recovery streak from its own log.
 import { type Holdings, type Policy, TINYBAR_PER_HBAR } from "@runway/core";
 import { observedBurn, type MirrorTx } from "./burn.js";
-import { decide, runwayView, spendableHbarUsd6, type Decision, type EngineContext, type LlmOutcome } from "./engine.js";
+import { decide, liquidityCapUsd6, runwayView, spendableHbarUsd6, type Decision, type EngineContext, type LlmOutcome } from "./engine.js";
 import { guardPrice, type FeedReading, type GuardConfig, type PastReading, type Pool } from "./price.js";
 import { promptContext } from "./proposal.js";
 
@@ -32,7 +32,8 @@ export async function runCycle(policy: Policy, t: TreasuryObservation, history: 
   if (propose) {
     const spendable = price.ok ? spendableHbarUsd6(ctx, price.priceE8) : 0n;
     try {
-      llm = await propose(promptContext(policy, t.holdings, price, view, spendable, !!t.pool, nowSec));
+      const liq = price.ok ? liquidityCapUsd6(ctx, price.priceE8) : null;
+      llm = await propose(promptContext(policy, t.holdings, price, view, spendable, !!t.pool, nowSec, liq));
     } catch (e) {
       llm = { kind: "error", error: e instanceof Error ? e.message.slice(0, 80) : "unknown" };
     }
@@ -60,7 +61,7 @@ export function decisionPayload(d: Decision, bucket: number, periodSec: number):
     slipBps: d.chosen.maxSlippageBps,
     note: d.chosen.note.slice(0, 120),
     llm: d.llm,
-    ...(d.llmError ? { llmError: d.llmError.slice(0, 60) } : {}),
+    ...(d.llmError ? { llmError: d.llmError.slice(0, 120) } : {}),
     rejected: d.considered.filter((c) => c.codes.length).map((c) => `${c.source}:${c.action}:${c.codes.join("+")}`),
     price: p.ok ? { ok: true, e8: s(p.priceE8), round: s(p.roundId), age: p.ageSec } : { ok: false, code: p.code, e8: s(p.priceE8), round: s(p.roundId) },
     runway: {
