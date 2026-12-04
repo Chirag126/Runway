@@ -4,6 +4,9 @@
 //   pnpm dex:seed --dry-run           show fee, amounts, balances; send nothing
 //   pnpm dex:seed --usdc 10           seed with 10 USDC + the matching HBAR (default 10)
 //   pnpm dex:seed --stable usdc|test  force real USDC or Runway Test USD (default: auto)
+//   pnpm dex:seed --gas 8000000       gas limit for addLiquidityETHNewPool (default 8M: creating the pair, its LP
+//                                     token and the HTS associations used 3.9M of a 4M limit and reverted with
+//                                     "Safe multiple associations failed!"; Hedera bills at least 80% of the limit)
 // Auto stable switch (testnet only): if there is no real USDC pool and the operator holds less testnet USDC than
 // the seed amount (Circle faucet down), the script creates "Runway Test USD" (rtUSD, 6 decimals), has the board
 // associate the treasury with it, records deployments.stable, and seeds WHBAR/rtUSD instead. Disclosed.
@@ -166,7 +169,9 @@ async function main(): Promise<number> {
   ]);
   const value = (tinybar + feeTinybar + feeBuffer) * WEIBAR_PER_TINYBAR;
   console.log(`\nCreating the pool (value ${hbar(tinybar + feeTinybar + feeBuffer)}, excess refunded)…`);
-  const hash = await wallet.sendTransaction({ to: router, data, value, gas: 4_000_000n });
+  const gas = BigInt(Number(args.gas ?? 8_000_000));
+  if (gas > 15_000_000n) throw new Error("--gas above Hedera's 15M per-transaction limit");
+  const hash = await wallet.sendTransaction({ to: router, data, value, gas });
   const rcpt = await pub.waitForTransactionReceipt({ hash, timeout: 180_000 });
   if (rcpt.status !== "success") throw new Error(`addLiquidityETHNewPool failed: ${hash} (open it on HashScan for the revert reason)`);
   console.log(`  tx ${hash}, gas used ${rcpt.gasUsed}`);
