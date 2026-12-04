@@ -25,16 +25,14 @@ services:
       # Optional. Without it ENS reads use the public Sepolia RPC from packages/config.
       - key: SEPOLIA_RPC_URL
         sync: false
-      # Optional. LLM key (Google AI Studio / Gemini, or Anthropic); without it the deterministic baseline decides.
-      - key: LLM_API_KEY
-        sync: false
-      # Which API the key belongs to (gemini | anthropic). Not a secret.
-      - key: LLM_PROVIDER
-        value: gemini
+      # Phase 18 CCIP-Read gateway (/api/ccip): where it reads live runway from.
+      - key: AGENT_HEALTH_URL
+        value: https://runway-agent-h20s.onrender.com/health
       # Public Reown (WalletConnect) project id; read at request time, no rebuild needed after setting it.
       - key: NEXT_PUBLIC_REOWN_PROJECT_ID
         sync: false
-      # Phase 18 (CCIP-Read gateway). The only private key runway-web ever gets.
+      # Phase 18 CCIP-Read gateway signing key (secret). The only private key runway-web ever gets; the board Safe
+      # sets the matching address as RunwayOffchainResolver's signer (pnpm ens:live).
       - key: GATEWAY_SIGNER_PRIVATE_KEY
         sync: false
 
@@ -60,6 +58,12 @@ services:
       # One validated decision per period (logged to runway.decisions).
       - key: AGENT_DECISION_SEC
         value: "3600"
+      # Optional. LLM key (Google AI Studio / Gemini, or Anthropic); without it the deterministic baseline decides.
+      - key: LLM_API_KEY
+        sync: false
+      # Which API the key belongs to (gemini | anthropic). Not a secret.
+      - key: LLM_PROVIDER
+        value: gemini
       # Public account id of the agent (not a secret), set in the dashboard alongside its key.
       - key: AGENT_ID
         sync: false

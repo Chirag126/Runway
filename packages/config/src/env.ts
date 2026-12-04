@@ -66,6 +66,8 @@ export const ENV_SCHEMAS = {
   NEXT_PUBLIC_MAINNET_RPC_URL: url,
   NEXT_PUBLIC_REOWN_PROJECT_ID: nonEmpty,
   LLM_API_KEY: nonEmpty,
+  /** The agent's /health URL; the CCIP-Read gateway in runway-web serves live runway from it (Phase 18). */
+  AGENT_HEALTH_URL: url,
   /** x402 data seller the agent may buy from (Phase 15); unset = no purchases. */
   DATA_SELLER_URL: url,
   /** Price the example seller charges per request, tinybar (default 10000000 = 0.1 HBAR). */
@@ -120,7 +122,7 @@ export const ROLES = {
   /** runway-web on Render (includes the CCIP-Read gateway route): only the gateway signer key (required from Phase 18). */
   web: {
     required: ["ENS_NAME"],
-    optional: ["ENS_RPC", "NEXT_PUBLIC_ENS_RPC", "NEXT_PUBLIC_REOWN_PROJECT_ID", "GATEWAY_SIGNER_PRIVATE_KEY", ...OVERRIDES],
+    optional: ["ENS_RPC", "NEXT_PUBLIC_ENS_RPC", "NEXT_PUBLIC_REOWN_PROJECT_ID", "GATEWAY_SIGNER_PRIVATE_KEY", "AGENT_HEALTH_URL", ...OVERRIDES],
   },
   /** runway-example-seller: only the seller key. */
   /**

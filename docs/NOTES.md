@@ -2,6 +2,44 @@
 
 Short, dated notes on decisions made while building. Newest first.
 
+## Phase 18 — CCIP-Read: live.runwayagent.eth (2026-12-04)
+
+`live.runwayagent.eth` resolves the treasury's live runway, signed off-chain.
+
+- **RunwayOffchainResolver** (Sepolia, `contracts/src/ens/RunwayOffchainResolver.sol`):
+  - ENSIP-10 `resolve(name, data)` always reverts `OffchainLookup` to the gateway.
+  - `resolveWithProof` accepts only an answer signed by the current signer and not expired. Hash as in ENS's
+    reference offchain resolver: `keccak256(0x1900‖resolver‖uint64 expires‖keccak(request)‖keccak(result))`.
+    The signature must be 65 bytes with low s.
+  - `owner` is immutable and set to the board Safe; only it can `setSigner` / `setUrls`, so rotation is a Safe
+    transaction.
+- **Gateway** (`apps/web/app/api/ccip/[sender]/[data]/route.ts`, inside runway-web):
+  - GET `{sender}/{data}.json` and POST.
+  - Serves only `live.<ENS_NAME>` and only for the recorded resolver address.
+  - Text records `runway`, `runway.stressed`, `runway.target`, `runway.status`, `runway.updated`, `url` and
+    `description`, read from the agent's `/health` (`AGENT_HEALTH_URL`, cached 20 s).
+  - Signed with `GATEWAY_SIGNER_PRIVATE_KEY` (viem `sign({hash})`), 5-minute expiry. The answer logic is pure:
+    `packages/ens/src/ccip-gateway.ts`.
+- **`pnpm ens:live`** (board): deploys the resolver (owner Safe, signer = address of the local
+  `GATEWAY_SIGNER_PRIVATE_KEY`, gateway = runway-web). A Safe transaction rotates the signer or URLs if they differ
+  and registers `live.<name>` with that resolver (or repoints it). It then resolves every live key through the
+  Universal Resolver with CCIP-Read. `--check` only resolves.
+- **Verification without dependencies:** `packages/ens/src/ccip.ts` has ABI encoding, request decoding and a pure
+  secp256k1 `recoverAddress` with the contract's rules. Its `verifyResponse` mirrors `resolveWithProof`.
+- **Tests:**
+  - TS (`ccip.test.ts`, 6):
+    - key 1 → the well-known address; public keys equal Node's own secp256k1 ECDH;
+    - the committed vector equals what the code builds; signature verify;
+    - refused: expired / wrong signer / tampered result / other resolver / other question / 64-byte / high-s;
+    - request decoding; gateway answers verify and expire, and other resolvers, names and garbage are refused.
+  - Forge (`RunwayOffchainResolver.t.sol`, 6):
+    - the TypeScript-signed vector verifies on-chain (same hash);
+    - refused: wrong signer, expired; a forge-signed answer is accepted;
+    - refused: tampered, 64-byte, a rotated-away signer;
+    - only the Safe rotates; `resolve` reverts with `OffchainLookup`.
+- **render.yaml fix:** the Phase 13 `LLM_API_KEY` / `LLM_PROVIDER` entries had landed under runway-web. They are now
+  under runway-agent, so runway-web's only secret is the gateway key. runway-web also gets `AGENT_HEALTH_URL`.
+
 ## Phase 17 — commit-to-execute (2026-12-04)
 
 A plan reaches Hedera only through a chain of equal hashes (`packages/core/src/commit.ts`):
