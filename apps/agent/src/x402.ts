@@ -5,7 +5,7 @@
 //   receipt: PAYMENT-RESPONSE header, decodePaymentResponseHeader(...)
 // @x402/hedera pins its own @hiero-ledger/sdk and warns that mixing SDK instances breaks instanceof checks, so the
 // signer's PrivateKey comes from @x402/hedera's re-exports, built from the raw key string.
-// Spending guard: onBeforePaymentCreation aborts unless the requirements equal the offer the VOI gate approved
+// Spending guard (replaces the library's default-asset spendControls): onBeforePaymentCreation aborts unless the requirements equal the offer the VOI gate approved
 // (same payee, network, HBAR, amount no higher), so a seller cannot raise the price between probe and payment.
 import { x402Client } from "@x402/core/client";
 import { decodePaymentResponseHeader, wrapFetchWithPayment } from "@x402/fetch";
@@ -47,7 +47,10 @@ export async function probeOffer(url: string, network: string, timeoutMs = 15_00
 export function x402Buyer(o: { accountId: string; rawPrivateKeyHex: string; network: string; url: string }) {
   const signer = createClientHederaSigner(o.accountId, PrivateKey.fromStringECDSA(o.rawPrivateKeyHex), { network: o.network });
   return async (offer: Offer): Promise<{ tx: string; amountTinybar: bigint; body: string }> => {
-    const client = new x402Client().register("hedera:*", new ExactHederaScheme(signer));
+    // The library's generic spendControls allow only "default assets" and refused HBAR ("All payment requirements
+    // were rejected by spendControls"). They are replaced by the stricter check below: exactly the approved payee,
+    // network and asset, and no more than the approved amount. The VOI gate and the ENS data budget come first.
+    const client = x402Client.fromConfig({ schemes: [{ network: o.network, client: new ExactHederaScheme(signer) }], spendControls: false });
     client.onBeforePaymentCreation(async (ctx: { selectedRequirements: Requirements }) => {
       const r = ctx.selectedRequirements;
       const amount = BigInt(r.amount ?? r.maxAmountRequired ?? "-1");
