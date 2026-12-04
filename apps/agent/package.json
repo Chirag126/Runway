@@ -1,0 +1,25 @@
+{
+  "name": "@runway/agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@hiero-ledger/sdk": "^2.87.0",
+    "@runway/config": "workspace:*",
+    "@runway/core": "workspace:*",
+    "@runway/ens": "workspace:*",
+    "@runway/hedera": "workspace:*",
+    "viem": "^2.38.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsx": "^4.20.0",
+    "typescript": "^6.0.3"
+  }
+}

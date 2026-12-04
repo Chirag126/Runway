@@ -62,7 +62,6 @@ test("seller and web roles are isolated from the agent key", () => {
 test("missing variables are all named, values never printed", () => {
   const env = baseEnv();
   const secret = env.AGENT_PRIVATE_KEY!;
-  delete env.LLM_API_KEY;
   delete env.ENS_NAME;
   env.AGENT_ID = "not-an-id";
   try {
@@ -70,7 +69,6 @@ test("missing variables are all named, values never printed", () => {
     assert.fail("should throw");
   } catch (e) {
     assert.ok(e instanceof ConfigError);
-    assert.match(e.message, /LLM_API_KEY/);
     assert.match(e.message, /ENS_NAME/);
     assert.match(e.message, /AGENT_ID/);
     assert.ok(!e.message.includes(secret.slice(2)));

@@ -21,6 +21,37 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
 
+  apps/agent:
+    dependencies:
+      '@hiero-ledger/sdk':
+        specifier: ^2.87.0
+        version: 2.91.0(bufferutil@4.2.0)(utf-8-validate@5.0.10)
+      '@runway/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@runway/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@runway/ens':
+        specifier: workspace:*
+        version: link:../../packages/ens
+      '@runway/hedera':
+        specifier: workspace:*
+        version: link:../../packages/hedera
+      viem:
+        specifier: ^2.38.0
+        version: 2.58.8(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7)
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      tsx:
+        specifier: ^4.20.0
+        version: 4.23.15
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+
   apps/web:
     dependencies:
       '@hashgraph/hedera-wallet-connect':

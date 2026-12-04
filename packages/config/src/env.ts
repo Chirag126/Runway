@@ -101,9 +101,13 @@ export const ROLES = {
     optional: ["OPERATOR_ID", ...BOARD_PUBLIC, "AGENT_ID", "SELLER_ID", "CLIENT_ID", "SEPOLIA_SAFE", ...OVERRIDES],
   },
   /** runway-agent on Render: only the agent key. */
+  /**
+   * runway-agent on Render. Without AGENT_PRIVATE_KEY it runs read-only (observes, never writes). ENS_RPC falls
+   * back to the public RPC in networks.ts. LLM / CoinGecko keys are needed from Phases 13 / 15.
+   */
   agent: {
-    required: ["AGENT_ID", "AGENT_PRIVATE_KEY", "ENS_NAME", "ENS_RPC", "LLM_API_KEY", "COINGECKO_API_KEY"],
-    optional: [...OVERRIDES],
+    required: ["AGENT_ID", "ENS_NAME"],
+    optional: ["AGENT_PRIVATE_KEY", "ENS_RPC", "LLM_API_KEY", "COINGECKO_API_KEY", ...OVERRIDES],
   },
   /** runway-web on Render (includes the CCIP-Read gateway route): only the gateway signer key (required from Phase 18). */
   web: {
