@@ -101,7 +101,15 @@ Filled from `packages/config/deployments/testnet.json` and the script output.
 | Board HBAR allowance treasury -> SwapGuard | | |
 | Allowance probe (outcome: direct / agent-pull-fallback, response codes) | | |
 
-## 6. Verify runs
+## 6. Phase 7 proofs
+
+- `forge test` — `PlanEvaluatorVectorsTest` (all shared vectors), `RunwayPlanTest` (activation rights, early/double
+  no-op, crash execution to the treasury, FALLBACK after heartbeat timeout, failed-swap rollback, stale oracle,
+  pause, adaptive interval, low gas, escrow, retire, registry).
+- `pnpm plan:deploy` output: plan hash, contract IDs, on-chain field diff = empty, non-treasury activation reverts
+  (fill in after the run).
+
+## 7. Verify runs
 
 Run `pnpm verify:network` twice and paste `.verify/testnet-latest.md` below each time.
 

@@ -9,6 +9,45 @@ inside the scheduled call (contract 0.0.11719390). The scheduled call's `msg.sen
 ~2.5 HBAR per self-rescheduling check (1.41M gas per `scheduleCall` at ~0.00000169 HBAR/gas), so RunwayPlan derives
 "days of checks left" from that. Details and links: `docs/SPIKE-HIP1215.md`.
 
+## Phase 7 — RunwayPlan and PlanFactory (2026-12-04)
+
+- **`PlanEvaluator.sol`** is the Solidity twin of `packages/core/src/evaluator.ts`. It passes the same
+  `test-vectors/evaluator.json` (23 cases: action, every rule's reason code, resulting state) in
+  `test/PlanEvaluatorVectors.t.sol`, so the TS stress tester/agent and the on-chain plan cannot drift. The per-rule
+  order is: DONE → HEARTBEAT_FRESH (FALLBACK only) → stop/re-arm latch → tranche snapshot → INTERVAL → BUDGET_EMPTY →
+  CAP_REACHED → amount (NO_BALANCE); one swap per check, the deepest trigger wins, ties keep plan order.
+- **`RunwayPlan.sol`**, one contract per approved plan version:
+  - constructor stores the plan hash, version, treasury, agent, budget, heartbeat timeout (from the plan, which
+    copies the ENS `heartbeat-timeout` record), limits, oracle-guard settings, rules, check cadence and gas
+    settings. It validates everything and emits **`Deployed`**;
+  - **`activatePlan(hash)`**: treasury only (2-of-3 board), exact hash, once. A non-treasury caller reverts
+    `NotTreasury`, a wrong hash reverts `WrongPlanHash`;
+  - **`check()`** in the agreed order: no-op if not active, paused, or earlier than `nextCheckAt − 5 s` (so early or
+    double calls do nothing) → **schedule the next check first** (HIP-1215 `scheduleCall` on itself, capacity
+    probing, rc 22 required) → guarded price (`OracleGuardLib`) → evaluate → swap via SaucerSwap V1 with the oracle
+    `minOut`, output to the treasury → events. A failed swap rolls back the tranche/budget accounting and returns the
+    pulled HBAR, so the next check retries;
+  - **adaptive interval** from the last accepted price: calm → near (≤10% above a trigger) → close (≤2%) → armed
+    (a rule is active or the price is at/below a trigger). The helper sets armed to half the fastest rule interval,
+    because scheduled calls can land 1–2 s early;
+  - **funding**: `allowance` (default; Phase 6 proved a contract can spend the treasury's HBAR allowance directly) or
+    `escrow`. The contract's own HBAR pays for its checks. **`LowBalance`** fires below `lowBalanceChecks` checks of
+    gas. Below one check it emits `ScheduleFailed`, and anyone can restart the chain with `check()`;
+  - **`heartbeat()`**: agent only. **`setPaused`, `retire`** (also deletes the pending schedule), **`withdraw`**:
+    treasury only.
+- **`PlanFactory`** is a **registry**, not a `new`-deployer. A factory that runs `new RunwayPlan` would embed
+  RunwayPlan's whole creation code and risk the 24 KB contract limit. RunwayPlan is deployed directly, then
+  `register(plan)` reads every field from the plan; only the plan's deployer can register it, once. The trust anchor
+  stays the ENS-approved hash plus treasury-only activation.
+- **`pnpm plan:deploy`**: builds a sample plan relative to the **live** oracle price (no hard-coded prices;
+  `--heartbeat-timeout` is required until Phase 10 reads it from ENS), or takes `--plan file.json`. It deploys the
+  factory (once) and the plan, registers it, funds check gas, then **reads the contract back and diffs every field
+  against the plan JSON**. It also simulates a non-treasury `activatePlan` (must revert) and an inactive `check()` (must
+  be a no-op). Activation is Phase 8.
+- No compiler in the authoring sandbox: the Solidity evaluator algorithm was also verified line-for-line by a port run
+  against the 23 vectors. `forge test` on the dev machine is the authority.
+- Until the pool is seeded (testnet USDC), a deployed plan's checks return `NO_DEX`: nothing executes, by design.
+
 ## Phase 6 — OracleGuard and SwapGuard (2026-12-04)
 
 - **`OracleGuardLib`** (Solidity library; `RunwayPlan` embeds it in Phase 7), deployed standalone as `OracleGuard`.
