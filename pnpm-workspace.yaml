@@ -6,3 +6,9 @@ packages:
 # pnpm 10 blocks dependency build scripts by default; esbuild (used by tsx) needs its install step.
 onlyBuiltDependencies:
   - esbuild
+
+# Keep the wallet stack on the wagmi 2 line. @reown/appkit-adapter-wagmi 1.8 (the line
+# @hashgraph/hedera-wallet-connect supports) otherwise resolves @wagmi/connectors 8.x (wagmi 3), which imports
+# '@wagmi/core/tempo' that @wagmi/core 2.x does not have. 6.2.0 is the version wagmi 2.19.5 itself pins.
+overrides:
+  "@wagmi/connectors": "6.2.0"
