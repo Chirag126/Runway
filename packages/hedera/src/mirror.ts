@@ -89,7 +89,7 @@ export class MirrorClient {
    */
   async listTopicMessages(topicId: string, afterSequence = 0, maxPages = 50): Promise<MirrorTopicMessage[]> {
     const out: MirrorTopicMessage[] = [];
-    let path: string | null = `/api/v1/topics/${topicId}/messages?order=asc&limit=100&sequencenumber=gt:${afterSequence}`;
+    let path: string | null = `/api/v1/topics/${topicId}/messages?order=asc&limit=100&sequencenumber=gte:${afterSequence + 1}`;
     for (let page = 0; path && page < maxPages; page++) {
       const r: { messages: MirrorTopicMessage[]; links?: { next: string | null } } | null = await this.get(path);
       if (!r) break;
