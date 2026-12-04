@@ -20,7 +20,8 @@
     "ens:check": "tsx ens-setup.ts check",
     "ens:identity": "tsx ens-identity.ts",
     "agent:audit": "tsx agent-audit.ts",
-    "ens:policy-record": "tsx ens-policy-record.ts"
+    "ens:policy-record": "tsx ens-policy-record.ts",
+    "swap": "tsx swap.ts"
   },
   "dependencies": {
     "@hiero-ledger/sdk": "^2.87.0",

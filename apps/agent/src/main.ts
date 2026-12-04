@@ -74,6 +74,15 @@ function health() {
         }
       : null,
     decision: decisionView(),
+    execution: agent?.lastExec
+      ? {
+          decision: agent.lastExec.decisionKey,
+          path: agent.lastExec.route.path,
+          ...(agent.lastExec.route.path === "refused" ? { reason: agent.lastExec.route.reason } : { amountTinybar: agent.lastExec.route.amountTinybar.toString() }),
+          ...(agent.lastExec.route.path === "schedule" ? { why: agent.lastExec.route.why } : {}),
+          result: agent.lastExec.result,
+        }
+      : null,
     logKeys: agent?.state.done.size ?? 0,
   };
 }

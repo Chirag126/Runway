@@ -18,7 +18,7 @@ import {
   type Policy,
   type Scenario,
 } from "@runway/core";
-import { oracleMinOut, v1AmountOut } from "@runway/dex";
+import { oracleMinOut, v1AmountOut, v1MaxInForImpact } from "@runway/dex";
 import type { ObservedBurn } from "./burn.js";
 import type { Pool, PriceSnapshot } from "./price.js";
 
@@ -94,6 +94,20 @@ export interface EngineContext {
   minHbarTinybar: bigint;
 }
 
+/** V1 fee (30 bps) plus a 10 bps margin: what is left of max-slippage for price impact. */
+export const FEE_AND_MARGIN_BPS = 40;
+
+/**
+ * Largest HBAR sale (USD value) the pool can absorb within the policy's max slippage, or null with no pool.
+ * Impact budget = max-slippage - fee - margin; uses the same constant-product maths as @runway/dex.
+ */
+export function liquidityCapUsd6(c: Pick<EngineContext, "pool" | "policy">, priceE8: bigint): bigint | null {
+  if (!c.pool) return null;
+  const budget = c.policy.maxSlippageBps - FEE_AND_MARGIN_BPS;
+  if (budget <= 0) return 0n;
+  return hbarValueUsd6(v1MaxInForImpact(c.pool.reserveTinybar, BigInt(budget)), priceE8);
+}
+
 /** USD value of the HBAR the treasury may sell (above the gas reserve). */
 export function spendableHbarUsd6(c: Pick<EngineContext, "holdings" | "minHbarTinybar">, priceE8: bigint): bigint {
   const t = c.holdings.tinybar - c.minHbarTinybar;
@@ -109,14 +123,16 @@ const hold = (source: Proposal["source"], note: string, policy: Policy): Proposa
  *  3. runway under the -30% scenario below target -> sell enough HBAR that the stressed runway reaches the target
  *     (each USD moved from HBAR to USDC adds 0.30 USD of stressed value);
  *  4. otherwise hold.
- * Sizes are clamped to max-trade and to the HBAR above the gas reserve.
+ * Sizes are clamped to max-trade, to the HBAR above the gas reserve and to what the pool can absorb within the
+ * policy's max slippage (so a thin pool gets a smaller trade instead of a refused one).
  */
 export function baseline(c: EngineContext): Proposal {
   const { policy, view } = c;
   if (!c.price.ok || view.priceE8 === null) return hold("baseline", `no usable price (${c.price.ok ? "" : c.price.code})`, policy);
   const venue = policy.allowedProtocols[0] ?? "none";
   const spendable = spendableHbarUsd6(c, view.priceE8);
-  const size = (want: bigint) => minBig(want, policy.maxTradeUsd6, spendable);
+  const liq = liquidityCapUsd6(c, view.priceE8);
+  const size = (want: bigint) => (liq === null ? minBig(want, policy.maxTradeUsd6, spendable) : minBig(want, policy.maxTradeUsd6, spendable, liq));
 
   if (view.shortfallUsd6 > 0n) {
     const amt = size(view.shortfallUsd6);

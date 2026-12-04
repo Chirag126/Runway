@@ -2,6 +2,42 @@
 
 Short, dated notes on decisions made while building. Newest first.
 
+## Phase 14 — execution paths (2026-12-04)
+
+Each validated decision is routed by size and executed at most once. Code: `apps/agent/src/exec.ts`,
+`contracts/src/guards/BoardSwap.sol`, `scripts/swap.ts`.
+
+- **Routing** (`routeSwap`):
+  - `execute` (≤ `auto-approve-limit`) within SwapGuard's per-swap cap and the remaining HBAR allowance →
+    **allowance path**: the agent calls `SwapGuard.swapFromAllowance` (Phase 6: oracle minOut, allowlisted
+    router/token, output to the treasury).
+  - `needs-approval`, or over SwapGuard's cap / allowance → **scheduled path**: the agent creates a native schedule
+    (HIP-423) of `BoardSwap.swapHbarForUsdc(ref, 0, notAfter)` with payer = treasury, the HBAR attached and a 24 h
+    expiry. The agent key is not in the treasury key, so only the board's threshold makes it run.
+  - Otherwise, or for a rebuy (no USDC→HBAR path yet), the swap is **refused** and logged.
+- **Signer match before every schedule and swap:** the ENS board binding is re-read every tick. A mismatch or an
+  unreadable binding refuses the swap (`swap-refused`, `signer-mismatch: …`). `pnpm swap approve` checks it again
+  before any board signature.
+- **BoardSwap:**
+  - callable only by the treasury (msg.sender of the scheduled ContractExecute);
+  - embeds OracleGuardLib and takes **minOut from the oracle at execution time**, i.e. when the last board signature
+    lands, not when the agent proposed;
+  - optional `minOutFloor`, `notAfter` window, per-swap cap; the pool is set once.
+- **At most once:** `swap-intent` (`swpi-…`) goes to HCS before any transaction; the result is `swap-executed`,
+  `swap-scheduled` or `swap-refused` (`swp-…`). A decision with an intent is never retried.
+- **Liquidity-aware sizing:** the baseline clamps derisks to what the V1 pool absorbs within max slippage (impact
+  budget = max-slippage − 30 bps fee − 10 bps margin), so a thin testnet pool yields a small trade, not a refusal.
+- **Board side:** `pnpm swap list` shows pending schedules with their HCS decision. `pnpm swap approve <id>`
+  decodes the scheduled transaction from the network (never the memo) and checks target = BoardSwap, payer =
+  treasury, creator = agent, amount = the HCS record and an open window. It then re-checks the signer match and
+  adds the board signatures.
+- **Gemini 400 fix:** Google's error message is kept in `llmError`. On HTTP 400 the client retries once with the
+  legacy `responseMimeType` + `responseSchema` form.
+- **Tests:** 9 new agent tests (35 total in apps/agent) and 6 forge tests (`contracts/test/BoardSwap.t.sol`):
+  - routing: small → allowance, large → schedule, caps/allowance fallback, mismatch → refused;
+  - full cycles: allowance swap logged, board schedule created, mismatch refused, failed swap never retried;
+  - BoardSwap: treasury-only, execution-time minOut, floor, expiry, cap, stale oracle, thin pool, NO_DEX, pair set once.
+
 ## Phase 13 — decision engine (2026-12-04)
 
 One validated decision per period (`AGENT_DECISION_SEC`, default 3600 s), logged once to `runway.decisions` as
