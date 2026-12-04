@@ -31,3 +31,6 @@ Thumbs.db
 
 # next.js generated
 next-env.d.ts
+
+# web build diagnostics
+apps/web/.build/

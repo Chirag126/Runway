@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "node build.mjs",
-    "start": "next start",
+    "start": "node start.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test \"lib/**/*.test.ts\""
   },
