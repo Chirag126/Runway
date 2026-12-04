@@ -66,6 +66,22 @@ export const deploymentSchema = z.object({
         .default([]),
     })
     .optional(),
+  /** Phase 9: the treasury's ENSv2 name tree (Sepolia for testnet). Public addresses and tx hashes only. */
+  ens: z
+    .object({
+      chain: z.enum(["sepolia", "mainnet"]),
+      name: z.string(),
+      safe: evmAddr,
+      resolver: z.object({ address: evmAddr, tx: z.string().nullable(), at: iso }).optional(),
+      subregistry: z.object({ address: evmAddr, tx: z.string().nullable(), at: iso }).optional(),
+      transferTx: z.string().nullable().optional(),
+      batches: z.array(z.object({ tx: z.string(), safeNonce: z.number().int(), calls: z.number().int(), at: iso })).default([]),
+      agent: z.object({ address: evmAddr, keys: z.array(z.string()) }).optional(),
+      roleTest: z
+        .object({ writeTx: z.string(), key: z.string(), deniedKey: z.string(), deniedError: z.string(), at: iso })
+        .optional(),
+    })
+    .optional(),
   topics: z
     .object({
       decisions: created.optional(),

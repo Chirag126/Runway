@@ -9,6 +9,42 @@ inside the scheduled call (contract 0.0.11719390). The scheduled call's `msg.sen
 ~2.5 HBAR per self-rescheduling check (1.41M gas per `scheduleCall` at ~0.00000169 HBAR/gas), so RunwayPlan derives
 "days of checks left" from that. Details and links: `docs/SPIKE-HIP1215.md`.
 
+## Phase 9 — ENS name tree (2026-12-04)
+
+Sources: `ensdomains/contracts-v2` at commit `07e55a05` (the commit docs.ens.domains/learn/deployments points to
+for the Sepolia deployment), `ensdomains/verifiable-factory`, `safe-global/safe-deployments`. Every signature and
+role value in `scripts/lib/ens-abi.ts` and `packages/core/src/ens.ts` comes from those files.
+
+- **Ownership:** `runwayagent.eth` moves to the board Safe (2-of-3, owners = the board keys). ETHRegistrar gives the
+  registrant `SET_RESOLVER`, `SET_SUBREGISTRY` (+ admin) and `CAN_TRANSFER_ADMIN`; the ERC-1155 transfer moves every
+  role with the token.
+- **PermissionedResolver:** a fresh VerifiableFactory proxy (salt = ENS's `OwnedResolver` salt for the Safe),
+  initialized with `[[Safe, ALL_ROLES]]`, so the Safe is the only root admin and the deployer gets nothing.
+- **Subnames:** a Safe-owned `UserRegistry` proxy is the subregistry of `runwayagent.eth` (`setParent` set for
+  canonical names), with `agent.runwayagent.eth` (agent identity: ETH addr = agent key, Hedera account) and
+  `treasuries.runwayagent.eth` (parent of team names, Phase 22b), both owned by the Safe.
+- **Policy records** on `runwayagent.eth` from `packages/config/ens/policy.testnet.json`. All 11 keys are there,
+  including `monthly-burn` and `upcoming-payments`. Next to them: `policy-hash` (computed by `parsePolicy`, the same
+  code the agent verifies with), `description` and `hedera.treasury`.
+- **Per-key agent role:** `grantSetterRoles(setText(root, key, ""), agent)` grants `ROLE_SET_TEXT` at resource
+  `keccak256(key)` for `report.status`, `report.runway`, `report.last-check`, `report.last-action` and
+  `report.updated`, and nothing else. In ENSv2 that resource is per key across every name this resolver serves,
+  not per name. That is fine here: the agent can only ever write `report.*` keys. Policy keys, `policy-hash` and
+  role grants need the Safe.
+- **Batched Safe transaction:** setResolver, setSubregistry, setParent, the subname registrations, and one
+  `resolver.multicall` (all record writes and agent grants) go out as one `execTransaction` through
+  MultiSendCallOnly (chosen by the Safe's `VERSION()`). Two board keys sign the Safe tx hash locally. The batch is
+  simulated first, and it is atomic: any failing call reverts all of it. The script is diff-based: it reads the
+  current records via `resolve(name, data)` and writes only what changed.
+- **Role test** (`pnpm ens:check`):
+  - The agent's `setText("max-trade")` and `setText("policy-hash")` revert `EACUnauthorizedAccountRoles`.
+  - Its `grantSetterRoles` reverts `EACCannotGrantRoles`.
+  - Its `setText("report.status")` succeeds on-chain.
+  - Then everything is read back publicly through the Universal Resolver: `verifyPolicy` over the ENS records,
+    `report.status`, and `agent.runwayagent.eth` → agent address.
+- **Mainnet:** ENSv2 is deployed but not live on mainnet. The mainnet name (once registered) will use the same
+  records via ENSv1 or ENSv2 when it launches. The script refuses to run on mainnet.
+
 ## Phase 8 — activate and run a plan (2026-12-04)
 
 - **Board actions are native Hedera scheduled transactions** (HIP-423), with no keys on any server. Each wraps the
