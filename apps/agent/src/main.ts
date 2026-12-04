@@ -4,7 +4,9 @@
 //   AGENT_STARTUP_GRACE_SEC (default 15)   wait before the first rebuild so the mirror has caught up with
 //                                          messages a previous instance wrote just before it stopped
 import { createServer } from "node:http";
+import { guardPrice } from "./engine/price.js";
 import { createRuntime } from "./io.js";
+import { personalJson, personalPlan } from "./wallet/personal.js";
 import { Agent } from "./tick.js";
 
 const log = (s: string) => console.log(`[${new Date().toISOString()}] ${s}`);
@@ -87,7 +89,72 @@ function health() {
   };
 }
 
+/**
+ * POST /plan {account: "0.0.x", protectTinybar: "<n>", custom?: {...}} -> a personal crash-protection plan for that
+ * wallet: AI + grid candidates (or the user's own), compiled against the board's ENS policy template and
+ * stress-tested on the user's amount. Read-only: nothing is signed or sent here; the user deploys it from the web app.
+ */
+async function personalPlanRoute(body: string): Promise<{ status: number; json: unknown }> {
+  if (!rt || !rt.ports.decisions) return { status: 503, json: { error: "agent not ready" } };
+  let req: { account?: unknown; protectTinybar?: unknown; custom?: unknown };
+  try {
+    req = JSON.parse(body);
+  } catch {
+    return { status: 400, json: { error: "expected JSON" } };
+  }
+  if (typeof req.account !== "string" || !/^0\.0\.\d+$/.test(req.account)) return { status: 400, json: { error: "account must be a Hedera account id like 0.0.1234" } };
+  if (typeof req.protectTinybar !== "string" || !/^[1-9]\d{0,15}$/.test(req.protectTinybar)) return { status: 400, json: { error: "protectTinybar must be a positive integer string" } };
+  const pol = await rt.readPolicy();
+  if (!pol.ok) return { status: 503, json: { error: `ENS policy does not verify: ${pol.errors[0]}` } };
+  const t = await rt.ports.decisions.observeTreasury();
+  const nowSec = Math.floor(Date.now() / 1000);
+  const price = guardPrice(t.feed, t.pool, [], t.guard, nowSec);
+  if (!price.ok) return { status: 503, json: { error: `no usable price: ${price.code}` } };
+  if (!t.pool) return { status: 503, json: { error: "no pool: the slippage model needs the WHBAR/stable pool" } };
+  const r = await personalPlan({
+    network: rt.network,
+    account: req.account,
+    protectTinybar: BigInt(req.protectTinybar),
+    policy: pol.policy,
+    policyHash: pol.hash as `0x${string}`,
+    p0: price.priceE8,
+    poolK: t.pool.reserveTinybar * t.pool.reserveUsd6,
+    oracle: { maxAgeSec: t.guard.maxAgeSec, maxMoveBps: t.guard.maxMoveBps, recoveryReads: t.guard.recoveryReads, dexBandBps: t.guard.dexBandBps },
+    version: 1,
+    nowSec,
+    ...(req.custom !== undefined ? { custom: req.custom } : {}),
+    llm: req.custom !== undefined ? null : rt.llmJson,
+  });
+  return { status: r.plan ? 200 : 422, json: { priceE8: price.priceE8.toString(), ...personalJson(r) } };
+}
+
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "content-type" };
 const server = createServer((req, res) => {
+  if (req.method === "OPTIONS") {
+    res.writeHead(204, CORS);
+    res.end();
+    return;
+  }
+  if (req.url === "/plan" && req.method === "POST") {
+    let body = "";
+    req.on("data", (c: Buffer) => {
+      body += c.toString("utf8");
+      if (body.length > 16_384) req.destroy();
+    });
+    req.on("end", () => {
+      personalPlanRoute(body).then(
+        (r) => {
+          res.writeHead(r.status, { "content-type": "application/json", ...CORS });
+          res.end(JSON.stringify(r.json));
+        },
+        (e: unknown) => {
+          res.writeHead(500, { "content-type": "application/json", ...CORS });
+          res.end(JSON.stringify({ error: e instanceof Error ? e.message.split("\n")[0] : String(e) }));
+        },
+      );
+    });
+    return;
+  }
   if (req.url === "/health" || req.url === "/") {
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify(health()));

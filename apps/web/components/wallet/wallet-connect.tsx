@@ -13,6 +13,16 @@ import { Button } from "@/components/ui/button";
 
 type Net = "testnet" | "mainnet";
 let started: Promise<{ hederaNative: boolean }> | null = null;
+/** The wagmi config behind AppKit's EVM adapter (MetaMask, or HashPack over WalletConnect EVM): /me signs with it. */
+let wagmiConfigRef: WagmiAdapter["wagmiConfig"] | null = null;
+export function walletWagmiConfig(): WagmiAdapter["wagmiConfig"] | null {
+  return wagmiConfigRef;
+}
+/** Starts AppKit (idempotent) and resolves once the wagmi config exists. */
+export async function ensureWallet(projectId: string, network: Net) {
+  await start(projectId, network);
+  return wagmiConfigRef;
+}
 
 function start(projectId: string, network: Net) {
   if (started) return started;
@@ -26,6 +36,7 @@ function start(projectId: string, network: Net) {
     const evmNetworks = network === "testnet" ? [sepolia, HederaChainDefinition.EVM.Testnet] : [mainnet, HederaChainDefinition.EVM.Mainnet];
     const nativeNetworks = network === "testnet" ? [HederaChainDefinition.Native.Testnet] : [HederaChainDefinition.Native.Mainnet];
     const wagmiAdapter = new WagmiAdapter({ projectId, networks: evmNetworks as never, ssr: false });
+    wagmiConfigRef = wagmiAdapter.wagmiConfig;
     try {
       const universalProvider = await HederaProvider.init({ projectId, metadata });
       const hederaAdapter = new HederaAdapter({ projectId, networks: nativeNetworks as never, namespace: hederaNamespace });

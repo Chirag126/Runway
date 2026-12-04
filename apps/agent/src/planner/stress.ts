@@ -6,7 +6,8 @@
 //   crash    in every crash scenario it sells, and any shortfall vs holding stays within the slippage it was
 //            allowed on what it sold (after a gap a plan cannot beat holding; it must not do worse than its cost);
 //   fallback with the agent silent, the fallback rule sells;
-//   recovery in a crash-and-recovery, regret vs no plan is at most 5% of the starting treasury value;
+//   recovery in a crash-and-recovery, regret vs no plan is at most 5% of the starting treasury value (personal
+//            wallet plans: 15% of the protected HBAR, since nothing else in the wallet cushions it);
 //   chop     in sideways chop it sells at most 25% of its budget.
 // Score (higher is better) = USD protected across crash scenarios - regret in recoveries - value sold in chop.
 import { checkPlanAgainstPolicy, evalPlanSchema, hbarValueUsd6, planHash, type Hex32, type Plan, type Policy } from "@runway/core";
@@ -23,6 +24,8 @@ export interface StressEnv {
   poolK: bigint;
   checkEverySec: number;
   t0: number;
+  /** recovery regret allowed, bps of the starting value (default 500 = 5%; a personal wallet allows more) */
+  maxRegretBps?: number;
 }
 
 export interface ScenarioResult {
@@ -64,7 +67,7 @@ export function stressPlan(plan: Plan, scenarios: readonly Scenario[], e: Stress
     if (sim.failedSwaps) why = `${sim.failedSwaps} tranche(s) failed the slippage check (max impact ${sim.maxImpactBps} bps)`;
     else if (s.kind === "crash" && sim.soldTinybar === 0n) why = s.agentAlive ? "did not sell in a crash" : "fallback did not sell while the agent was silent";
     else if (s.kind === "crash" && delta < 0n && -delta * 10_000n > hbarValueUsd6(sim.soldTinybar, e.p0) * BigInt(plan.limits.maxSlippageBps)) why = `ended ${-delta} usd6 below holding, more than its slippage allowance`;
-    else if (s.kind === "recovery" && -delta * 20n > startValue) why = `regret ${-delta} usd6 is over 5% of the treasury`;
+    else if (s.kind === "recovery" && -delta * 10_000n > startValue * BigInt(e.maxRegretBps ?? 500)) why = `regret ${-delta} usd6 is over ${(e.maxRegretBps ?? 500) / 100}% of the treasury`;
     else if (s.kind === "chop" && sim.soldTinybar * 4n > budget) why = `overtraded in chop: sold ${sim.soldTinybar} of ${budget} tinybar`;
     if (s.kind === "crash") score += delta;
     else if (s.kind === "recovery") score += delta < 0n ? delta : 0n;

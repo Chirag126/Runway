@@ -64,7 +64,7 @@ export function shockResponse(plan: Pick<Plan, "rules" | "limits" | "budgetTinyb
 }
 
 /** HCS message types that are executions (shown on the profile and as "recent swaps" on the dashboard). */
-export const EXECUTION_TYPES = ["swap-executed", "swap-scheduled", "swap-refused", "plan-deployed", "plan-activated", "plan-superseded", "plan-executed", "purchase-receipt"] as const;
+export const EXECUTION_TYPES = ["swap-executed", "swap-scheduled", "swap-refused", "plan-deployed", "plan-activated", "plan-superseded", "plan-executed", "purchase-receipt", "dca-executed"] as const;
 export const SWAP_TYPES = ["swap-executed", "swap-scheduled", "swap-refused"] as const;
 
 export interface ExecutionItem {
@@ -98,7 +98,14 @@ export function executionItem(topic: string, topicId: string, sequence: number, 
   }
   const amount = hbar(s(p.amountTinybar));
   const parts: string[] = [];
-  if (type.startsWith("swap-")) {
+  if (type.startsWith("dca-")) {
+    if (p.direction) parts.push(String(p.direction));
+    const a = s(p.amount);
+    if (a && /^\d+$/.test(a)) parts.push(p.direction === "buy-hbar" ? `${(Number(a) / 1e6).toFixed(2)} stable` : `${(Number(a) / 1e8).toFixed(2)} HBAR`);
+    if (p.code) parts.push(String(p.code));
+    if (p.why) parts.push(String(p.why).slice(0, 80));
+    else if (p.reason) parts.push(String(p.reason).slice(0, 80));
+  } else if (type.startsWith("swap-")) {
     if (p.path) parts.push(`${s(p.path)} path`);
     if (amount) parts.push(`sell ${amount}`);
     const out = usd(s(p.outUsd6));
