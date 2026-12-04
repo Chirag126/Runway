@@ -115,7 +115,10 @@ async function main(): Promise<number> {
   const rate = await mirror.get<{ current_rate: { cent_equivalent: number; hbar_equivalent: number } }>("/api/v1/network/exchangerate");
   if (!rate) throw new Error("mirror exchange rate unavailable");
   const feeTinybar = tinycentsToTinybar(feeTinycents, BigInt(rate.current_rate.cent_equivalent), BigInt(rate.current_rate.hbar_equivalent));
-  const feeBuffer = feeTinybar / 20n + 100_000_000n; // +5% +1 HBAR for rate drift; the router refunds excess
+  // No buffer: the router puts everything above its own fee conversion into the pool (a +5% +1 HBAR buffer became
+  // 3.08 HBAR of extra liquidity and left the testnet pool 75 bps under the oracle). Rate drift only moves the HBAR
+  // side by a fraction of a percent, inside amountETHMin (99%); pnpm dex:align corrects any leftover gap.
+  const feeBuffer = 0n;
   const maxFee = BigInt(Math.round(Number(args["max-pool-fee-hbar"] ?? 300) * 1e8));
   console.log(`Pool creation fee: $${(Number(feeTinycents) / 1e10).toFixed(2)} = ${hbar(feeTinybar)} (SaucerSwap factory pairCreateFee)`);
   console.log(`Seed: ${usdc(usd6)} + ${hbar(tinybar)} at the oracle price`);
@@ -168,7 +171,7 @@ async function main(): Promise<number> {
     { t: "uint", v: deadline },
   ]);
   const value = (tinybar + feeTinybar + feeBuffer) * WEIBAR_PER_TINYBAR;
-  console.log(`\nCreating the pool (value ${hbar(tinybar + feeTinybar + feeBuffer)}, excess refunded)…`);
+  console.log(`\nCreating the pool (value ${hbar(tinybar + feeTinybar + feeBuffer)} = seed + pool fee)…`);
   const gas = BigInt(Number(args.gas ?? 8_000_000));
   if (gas > 15_000_000n) throw new Error("--gas above Hedera's 15M per-transaction limit");
   const hash = await wallet.sendTransaction({ to: router, data, value, gas });

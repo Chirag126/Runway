@@ -414,3 +414,20 @@ test("gemini client: structured-output request; blocked, truncated, HTTP errors 
   assert.equal(llmProvider("AIzaSyExample"), "gemini");
   assert.equal(llmProvider("sk-ant-example"), "anthropic");
 });
+
+test("sizing counts the pool's gap below the oracle: the live 75 bps gap leaves no room, so the baseline holds", () => {
+  // the live testnet pool after seeding: 412.8191 HBAR / 20 rtUSD, oracle $0.04881162
+  const live: Pool = { reserveTinybar: 41_281_910_000n, reserveUsd6: 20_000_000n };
+  const p = 4_881_162n;
+  const c = ctx({ pool: live, feed: feed({ answerE8: p }) });
+  assert.equal(liquidityCapUsd6(c, p), 0n);
+  const b = baseline(c);
+  assert.equal(b.action, "hold");
+  assert.match(b.note, /too far from the oracle/);
+  // aligned pool (same depth, mid = oracle): a small derisk fits
+  const aligned: Pool = { reserveTinybar: 41_281_910_000n, reserveUsd6: (41_281_910_000n * p) / 10_000_000_000n };
+  const c2 = ctx({ pool: aligned, feed: feed({ answerE8: p }) });
+  const b2 = baseline(c2);
+  assert.equal(b2.action, "derisk");
+  assert.ok(validate(b2, c2).ok, validate(b2, c2).codes.join());
+});

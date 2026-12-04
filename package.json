@@ -22,6 +22,7 @@
     "dex:seed": "pnpm build && pnpm --filter @runway/scripts dex:seed",
     "dex:quote": "pnpm build && pnpm --filter @runway/scripts dex:quote",
     "dex:swap": "pnpm build && pnpm --filter @runway/scripts dex:swap",
+    "dex:align": "pnpm build && pnpm --filter @runway/scripts dex:align",
     "guards:deploy": "pnpm build && forge build --root contracts && pnpm --filter @runway/scripts guards:deploy",
     "plan:deploy": "pnpm build && forge build --root contracts && pnpm --filter @runway/scripts plan:deploy",
     "plan": "pnpm build && pnpm --filter @runway/scripts plan",
