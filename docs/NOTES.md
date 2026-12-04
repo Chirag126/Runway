@@ -2,6 +2,31 @@
 
 Short, dated notes on decisions made while building. Newest first.
 
+## Phase 17 — commit-to-execute (2026-12-04)
+
+A plan reaches Hedera only through a chain of equal hashes (`packages/core/src/commit.ts`):
+
+1. **Approve (board, `pnpm plan:approve`).** Before the Safe transaction it re-checks, live: draft file hash ==
+   ENS `plan.draft-hash` == hash of ENS `plan.draft` == the passing stress report's hash, and the plan matches the
+   verified ENS policy. Two board keys then sign one Safe transaction setting `plan.approved-hash` and
+   `plan.approved-version`. These are board-only keys: the agent has roles only for report.*, buy.* and
+   plan.draft*. The agent logs `plan-approved` to HCS.
+2. **Deploy (`pnpm plan:deploy --plan <draft>`).** It reads `plan.approved-hash` live from ENS and deploys only if it
+   equals the plan's hash. A missing or mismatched approval prints `DEPLOYMENT BLOCKED` before any transaction.
+   The operator pays the deploy gas; the gate is the agent's rule. After deploying, it verifies the contract
+   against the JSON (as before), re-reads both chains (`ENS plan.approved-hash == RunwayPlan.planHash()` → EQUAL)
+   and logs `plan-deployed`.
+3. **Activate (board, `pnpm plan go --plan-id <new>`).** Board-scheduled allowance + `activatePlan(hash)`, refused
+   unless the hash still equals the ENS approval. The contract also checks the hash against its own. Logs
+   `plan-activated`.
+4. **Supersede (board, `pnpm plan supersede`).** Once the new plan is active, the board pauses every older plan
+   still running (scheduled `setPaused(true)`). Logs `plan-superseded`.
+5. **Verify (`pnpm plan verify`).** The done-when, read live on both chains, with a non-zero exit on mismatch.
+
+HCS plans topic types added: `plan-activated`, `plan-superseded`. Tests (core): approval problems (draft-hash,
+ENS JSON, stress pass, policy) and the deploy gate (equal passes; mismatched / empty / non-hex block); empty ==
+empty is not an approval.
+
 ## Phase 16 — planner and stress test (2026-12-04)
 
 `pnpm plan:draft` proposes, stress-tests and publishes a crisis-plan draft. Code: `apps/agent/src/planner/`,

@@ -305,3 +305,26 @@ test("no source file outside packages/core/src/hash.ts computes hashes on its ow
   walk(root);
   assert.deepEqual(offenders, [], "hash only through @runway/core (hashCanonical / keccak256)");
 });
+
+test("commit-to-execute: approval needs equal hashes everywhere; a mismatched hash blocks deployment", async () => {
+  const { approvalProblems, deployGate, liveEquality } = await import("./commit.js");
+  const plan = samplePlan();
+  const h = planHash(plan);
+  const policy = { heartbeatTimeoutSec: plan.heartbeatTimeoutSec, maxSlippageBps: plan.limits.maxSlippageBps };
+  const ok = { plan, ensDraftHash: h, ensDraftJson: JSON.stringify(plan), stress: { planHash: h, pass: true }, policy, policyHash: plan.policyHash as `0x${string}` };
+  assert.deepEqual(approvalProblems(ok), []);
+  assert.ok(approvalProblems({ ...ok, ensDraftHash: "0x" + "00".repeat(32) }).some((p) => /plan.draft-hash/.test(p)));
+  assert.ok(approvalProblems({ ...ok, ensDraftJson: JSON.stringify({ ...plan, budgetTinybar: "1" }) }).some((p) => /differs from the file/.test(p)));
+  assert.ok(approvalProblems({ ...ok, stress: { planHash: h, pass: false } }).some((p) => /did not pass/.test(p)));
+  assert.ok(approvalProblems({ ...ok, stress: null }).some((p) => /no stress report/.test(p)));
+  assert.ok(approvalProblems({ ...ok, policy: { ...policy, heartbeatTimeoutSec: 60 } }).some((p) => /heartbeatTimeoutSec/.test(p)));
+
+  assert.deepEqual(deployGate(plan, h.toUpperCase().replace("0X", "0x")), { ok: true, hash: h });
+  const other = planHash({ ...plan, budgetTinybar: "1" });
+  const blocked = deployGate(plan, other);
+  assert.ok(!blocked.ok && /hash mismatch/.test(blocked.reason), "a mismatched hash blocks deployment");
+  assert.ok(!deployGate(plan, "").ok && !deployGate(plan, "approved").ok);
+  assert.deepEqual(liveEquality(h, h), { equal: true, ens: h, contract: h });
+  assert.equal(liveEquality(h, other).equal, false);
+  assert.equal(liveEquality("", "").equal, false, "two empty values are not an approval");
+});
