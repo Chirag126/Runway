@@ -27,7 +27,9 @@
     "plan": "pnpm build && pnpm --filter @runway/scripts plan",
     "ens:setup": "pnpm build && pnpm --filter @runway/scripts ens:setup",
     "ens:check": "pnpm build && pnpm --filter @runway/scripts ens:check",
-    "ens:identity": "pnpm build && pnpm --filter @runway/scripts ens:identity"
+    "ens:identity": "pnpm build && pnpm --filter @runway/scripts ens:identity",
+    "agent:audit": "pnpm build && pnpm --filter @runway/scripts agent:audit",
+    "ens:policy-record": "pnpm build && pnpm --filter @runway/scripts ens:policy-record"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

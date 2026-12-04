@@ -20,7 +20,8 @@ of AI Agents with ENSv2". This README grows phase by phase. Contracts are unaudi
 | 8 | Activate and run a plan: board-signed scheduled allowance + activatePlan, arm, self-fired checks, watchdog re-arm, break test | done (break test passed on testnet) |
 | 9 | ENS name tree on Sepolia ENSv2: name owned by the board Safe, PermissionedResolver, subnames, policy records, per-key agent role | done (role test passed on Sepolia) |
 | 10 | `packages/ens`: policy verify, ENSIP-24 data, ENSIP-28 board consents (chain 296) + signer match vs the treasury threshold key, ENSIP-26 agent records, ENSIP-31 payment preference | done (passed on Sepolia + Hedera testnet) |
-| 11 | Web foundation: Next.js, Tailwind, shadcn-style UI, Reown + HashPack connect, ENS + mirror data layer; runway-web live on Render | in review (live: https://runway-web-mdff.onrender.com) |
+| 11 | Web foundation: Next.js, Tailwind, shadcn-style UI, Reown + HashPack connect, ENS + mirror data layer; runway-web live on Render | done (live: https://runway-web-mdff.onrender.com) |
+| 12 | Agent skeleton: stateless rebuild, idempotency keys, HCS logger, ENS report, gated heartbeat; runway-agent live + pinger | in review (live: https://runway-agent-h20s.onrender.com/health) |
 
 ## Setup (Windows PowerShell)
 

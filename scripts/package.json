@@ -18,7 +18,9 @@
     "plan": "tsx plan.ts",
     "ens:setup": "tsx ens-setup.ts",
     "ens:check": "tsx ens-setup.ts check",
-    "ens:identity": "tsx ens-identity.ts"
+    "ens:identity": "tsx ens-identity.ts",
+    "agent:audit": "tsx agent-audit.ts",
+    "ens:policy-record": "tsx ens-policy-record.ts"
   },
   "dependencies": {
     "@hiero-ledger/sdk": "^2.87.0",

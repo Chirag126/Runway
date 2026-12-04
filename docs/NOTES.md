@@ -9,6 +9,42 @@ inside the scheduled call (contract 0.0.11719390). The scheduled call's `msg.sen
 ~2.5 HBAR per self-rescheduling check (1.41M gas per `scheduleCall` at ~0.00000169 HBAR/gas), so RunwayPlan derives
 "days of checks left" from that. Details and links: `docs/SPIKE-HIP1215.md`.
 
+## Phase 12 — agent skeleton deployed (2026-12-04)
+
+- **runway-agent** (Render free web service, Singapore): https://runway-agent-h20s.onrender.com/health. It is kept
+  awake by `.github/workflows/pinger.yml` (GitHub Actions, every 10 min, both services' health endpoints). Free
+  instances sleep after 15 min idle; GitHub can delay scheduled runs. That is harmless: the agent is stateless.
+- **Stateless.** On every start (after a 15 s grace, so the mirror catches up with a previous instance's last
+  writes) it rebuilds from its own HCS log (`listTopicMessages`), and each tick reads the plan contract, ENS and the
+  mirror again. Nothing is stored on disk.
+- **Deterministic idempotency keys:** `hb-<plan>-<bucket>` and `hbw-<plan>-<bucket>`, with bucket =
+  floor(now / (heartbeat-timeout ÷ 3)). The same key is the HCS envelope id.
+  - The plan contract's `lastHeartbeat` is the source of truth: a heartbeat already in the bucket is never resent.
+  - If an instance died between the heartbeat tx and its HCS log, the next instance logs it once (`reconciled`).
+  - ENS reports carry no timestamp in the status line and are written only when the status changes. The agent
+    also remembers its own last write, because ENS reads can lag it by a block.
+- **Heartbeat gate** ("healthy and within policy"). All of these must hold; otherwise `heartbeat-withheld` is logged
+  once per bucket and `report.status` says why:
+  - the ENS policy verifies (every key + `policy-hash`);
+  - the board binding matches the treasury key;
+  - the plan exists, is active and not paused, and its heartbeat-timeout equals the policy's;
+  - the treasury is readable and the agent has ≥ 0.5 HBAR;
+  - the agent key is present.
+- **Read-only mode:** without `AGENT_PRIVATE_KEY` the agent observes and reports on `/health` but never writes. The
+  only private key it ever gets is the agent key, set in Render's dashboard.
+- **Tests** (`apps/agent/src/agent.test.ts`):
+  - every gate reason;
+  - one heartbeat per bucket;
+  - rebuild/replay (a duplicated log or other agents' messages change nothing);
+  - two restarts → no duplicate heartbeat, HCS log or ENS write;
+  - a crash between the heartbeat tx and its log;
+  - deleting a policy record stops heartbeats and they resume once restored;
+  - read-only mode;
+  - ENS read lag.
+- **Live evidence tools:** `pnpm agent:audit` (no duplicate idempotency keys on HCS) and
+  `pnpm ens:policy-record --clear <key>` (a board Safe tx that breaks the policy; `pnpm ens:setup` restores it).
+- Mirror fix: the topic list uses `sequencenumber=gte:N+1`; `gt:0` is rejected with HTTP 400.
+
 ## Phase 11 — web foundation and live deploy (2026-12-04)
 
 - **runway-web is live on Render (free):** https://runway-web-mdff.onrender.com (`/api/health` for Render and the
