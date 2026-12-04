@@ -26,6 +26,8 @@ export const networkConstantsSchema = z.object({
   ens: z.object({
     chainId: z.number().int(),
     chainName: z.enum(["sepolia", "mainnet"]),
+    /** Keyless public RPC, used by runway-web only when no SEPOLIA_RPC_URL / MAINNET_RPC_URL is configured. */
+    publicRpcUrl: httpsUrl,
     /** true once ENSv2 resolution is live on this chain (ENS deployments page). */
     ensv2Live: z.boolean(),
     /** Canonical upgradable Universal Resolver proxy: follows whichever version is live. */
@@ -91,6 +93,7 @@ const RAW_NETWORKS: Record<NetworkName, NetworkConstants> = {
     ens: {
       chainId: 11155111,
       chainName: "sepolia",
+      publicRpcUrl: "https://ethereum-sepolia-rpc.publicnode.com",
       ensv2Live: true,
       universalResolverProxy: "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe",
       universalResolverV2: "0x24e1d8e068620b647ca097f961a61055f4f42d72",
@@ -137,6 +140,7 @@ const RAW_NETWORKS: Record<NetworkName, NetworkConstants> = {
     ens: {
       chainId: 1,
       chainName: "mainnet",
+      publicRpcUrl: "https://ethereum-rpc.publicnode.com",
       ensv2Live: false, // deployed but not live as of 2026-12-03; mainnet resolves via ENSv1
       universalResolverProxy: "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe",
       universalResolverV2: "0x06fdd07f007adac667177b46ab2eb9a75132cfd5",

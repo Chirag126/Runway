@@ -9,6 +9,36 @@ inside the scheduled call (contract 0.0.11719390). The scheduled call's `msg.sen
 ~2.5 HBAR per self-rescheduling check (1.41M gas per `scheduleCall` at ~0.00000169 HBAR/gas), so RunwayPlan derives
 "days of checks left" from that. Details and links: `docs/SPIKE-HIP1215.md`.
 
+## Phase 11 — web foundation and live deploy (2026-12-04)
+
+- **runway-web is live on Render (free):** https://runway-web-mdff.onrender.com (`/api/health` for Render and the
+  pinger). It was created with the Render API on the phase branch so that build errors could be fixed before the
+  merge; after the merge it is pointed at `main`.
+- **Stack:**
+  - Next.js 16.5 (App Router, Turbopack), React 19, Tailwind v4, shadcn-style primitives (`components.json`,
+    new-york).
+  - Reown AppKit 1.8.24 with two adapters, as recommended by `@hashgraph/hedera-wallet-connect` 2.1.3:
+    `WagmiAdapter` (Sepolia + Hedera EVM) and the native `HederaAdapter` (HashPack). The 1.8 line is used because
+    hedera-wallet-connect peers on `@reown/appkit ^1.8.10`.
+  - wagmi 2.19.5. `@wagmi/connectors` is pinned to 6.2.0 by a workspace override: otherwise the adapter resolves
+    connectors 8.x (wagmi 3), which imports `@wagmi/core/tempo` and breaks the build.
+- **Renders with the agent stopped.**
+  - Every card reads the chains directly: ENS policy + hash verify; treasury balance and key from the mirror;
+    ENSIP-28 board consents + signer match; plan contract state via the Hedera relay; the agent's ENS report.
+  - Each card is its own `<Suspense>` with skeleton (loading), empty and error states, a 12 s timeout and a 30 s
+    server cache, so one slow source never blanks the page.
+  - The agent card turns to "agent offline: fallback rules armed" when the plan's heartbeat is older than the
+    policy's `heartbeat-timeout`.
+- **No secrets needed to render.**
+  - The web role now requires only `ENS_NAME`; the gateway key becomes required in Phase 18.
+  - With no `SEPOLIA_RPC_URL`, ENS reads use the public RPC in `packages/config` (disclosed on the page).
+  - The Reown project id is read at request time, so setting it on Render needs no rebuild.
+- **Deployments file:** read by explicit path, because bundling rewrites `import.meta.url`. When it can't be read,
+  the cards show why.
+- **Build diagnostics:** `build.mjs` / `start.mjs` wrap `next build` / `next start`. With
+  `RUNWAY_BUILD_DIAGNOSTICS=1` a failed build is served as text and logged at runtime: Render's log API dropped
+  pnpm's child output. Off (`0`) in normal operation, so a failing build fails the deploy.
+
 ## Phase 10 — ENS package, signers, identity (2026-12-04)
 
 Specs read on 2026-12-04: docs.ens.domains/ensip/24, /26, /28, /31 and eips.ethereum.org/EIPS/eip-7930. The tests use
