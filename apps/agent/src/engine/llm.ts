@@ -4,6 +4,7 @@
 //   match the schema, so both are treated as malformed. No SDK: one fetch, injectable for tests.
 import type { LlmOutcome } from "./engine.js";
 import { parseProposal, PROPOSAL_JSON_SCHEMA, SYSTEM_PROMPT } from "./proposal.js";
+import type { JsonCaller } from "./structured.js";
 
 export const DEFAULT_LLM_MODEL = "claude-haiku-5-5";
 const ENDPOINT = "https://api.anthropic.com/v1/messages";
@@ -21,10 +22,11 @@ interface MessagesResponse {
   error?: { type?: string; message?: string };
 }
 
-export function anthropicProposer(c: LlmConfig): (context: unknown) => Promise<LlmOutcome> {
+/** Generic structured-JSON call (any schema). The proposer and the planner both use it. */
+export function anthropicJson(c: LlmConfig): JsonCaller {
   const doFetch = c.fetchImpl ?? ((u, i) => fetch(u, i));
   const model = c.model ?? DEFAULT_LLM_MODEL;
-  return async (context) => {
+  return async (req) => {
     let res: Response;
     try {
       res = await doFetch(ENDPOINT, {
@@ -32,10 +34,10 @@ export function anthropicProposer(c: LlmConfig): (context: unknown) => Promise<L
         headers: { "x-api-key": c.apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
         body: JSON.stringify({
           model,
-          max_tokens: 400,
-          system: SYSTEM_PROMPT,
-          messages: [{ role: "user", content: `Treasury state (JSON):\n${JSON.stringify(context)}\n\nPropose one action.` }],
-          output_config: { format: { type: "json_schema", schema: PROPOSAL_JSON_SCHEMA } },
+          max_tokens: req.maxTokens ?? 400,
+          system: req.system,
+          messages: [{ role: "user", content: req.user }],
+          output_config: { format: { type: "json_schema", schema: req.schema } },
         }),
         signal: AbortSignal.timeout(c.timeoutMs ?? 30_000),
       });
@@ -53,7 +55,16 @@ export function anthropicProposer(c: LlmConfig): (context: unknown) => Promise<L
     if (body.stop_reason === "refusal" || body.stop_reason === "max_tokens") return { kind: "malformed", error: `stop_reason ${body.stop_reason}` };
     const text = body.content?.find((b) => b.type === "text")?.text;
     if (typeof text !== "string") return { kind: "malformed", error: "no text block" };
-    const p = parseProposal(text);
+    return { kind: "ok", text };
+  };
+}
+
+export function anthropicProposer(c: LlmConfig): (context: unknown) => Promise<LlmOutcome> {
+  const call = anthropicJson(c);
+  return async (context) => {
+    const r = await call({ system: SYSTEM_PROMPT, user: `Treasury state (JSON):\n${JSON.stringify(context)}\n\nPropose one action.`, schema: PROPOSAL_JSON_SCHEMA as unknown as Record<string, unknown> });
+    if (r.kind !== "ok") return r;
+    const p = parseProposal(r.text);
     return p.ok ? { kind: "ok", proposal: p.proposal } : { kind: "malformed", error: p.error };
   };
 }

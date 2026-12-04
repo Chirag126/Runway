@@ -14,8 +14,9 @@ import { hedera, hederaTestnet, mainnet, sepolia } from "viem/chains";
 import type { MirrorTx } from "./engine/burn.js";
 import { BURN_WINDOW_SEC } from "./engine/burn.js";
 import type { TreasuryObservation } from "./engine/cycle.js";
-import { DEFAULT_GEMINI_MODEL, geminiProposer } from "./engine/gemini.js";
-import { anthropicProposer, DEFAULT_LLM_MODEL, llmProvider } from "./engine/llm.js";
+import { DEFAULT_GEMINI_MODEL, geminiJson, geminiProposer } from "./engine/gemini.js";
+import { anthropicJson, anthropicProposer, DEFAULT_LLM_MODEL, llmProvider } from "./engine/llm.js";
+import type { JsonCaller } from "./engine/structured.js";
 import type { FeedReading } from "./engine/price.js";
 import type { LoggedMessage } from "./state.js";
 import { probeOffer, x402Buyer } from "./x402.js";
@@ -79,6 +80,12 @@ export interface AgentRuntime {
   ensName: string;
   /** "gemini:<model>", "anthropic:<model>" or "off" */
   llm: string;
+  /** structured-JSON LLM call (planner), null when the LLM is off */
+  llmJson: JsonCaller | null;
+  readPolicy(): ReturnType<ReturnType<typeof ensReader>["readPolicy"]>;
+  readText(key: string): Promise<string>;
+  /** set several text records on the treasury name in one resolver multicall (agent key; per-key roles) */
+  writeTexts(records: { key: string; value: string }[]): Promise<{ tx: string }>;
   network: "testnet" | "mainnet";
   deployment: Deployment;
   close(): void;
@@ -388,6 +395,19 @@ export function createRuntime(log: (s: string) => void): AgentRuntime {
     mode: account ? "active" : "read-only",
     ensName,
     llm: provider ? `${provider}:${llmModel}` : "off",
+    llmJson: !env.LLM_API_KEY ? null : provider === "gemini" ? geminiJson({ apiKey: env.LLM_API_KEY, model: llmModel, timeoutMs: 60_000 }) : anthropicJson({ apiKey: env.LLM_API_KEY, model: llmModel, timeoutMs: 60_000 }),
+    readPolicy: () => reader.readPolicy(ensName),
+    readText: (k) => reader.text(ensName, k),
+    async writeTexts(records) {
+      const resolver = deployment.ens?.resolver?.address as Address | undefined;
+      if (!ensWallet || !resolver) throw new Error("cannot write ENS records: no agent key or resolver");
+      const name = dnsEncode(ensName);
+      const calls = records.map((r) => encodeFunctionData({ abi: RESOLVER_ABI, functionName: "setText", args: [name, r.key, r.value] }));
+      const tx = await ensWallet.writeContract({ address: resolver, abi: RESOLVER_ABI, functionName: "multicall", args: [calls] } as never);
+      const r = await ensPub.waitForTransactionReceipt({ hash: tx, timeout: 180_000 });
+      if (r.status !== "success") throw new Error(`ENS write reverted: ${tx} (has the board granted these keys? pnpm ens:setup)`);
+      return { tx };
+    },
     network: cfg.network,
     deployment,
     close: () => sdk?.close(),

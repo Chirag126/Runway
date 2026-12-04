@@ -8,7 +8,8 @@
     "start": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
-    "buy:once": "tsx src/buy-once.ts"
+    "buy:once": "tsx src/buy-once.ts",
+    "plan:draft": "tsx src/plan-draft.ts"
   },
   "dependencies": {
     "@hiero-ledger/sdk": "^2.87.0",
