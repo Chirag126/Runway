@@ -2,7 +2,7 @@
 // Only the agent key is used (never a board key). Without AGENT_PRIVATE_KEY every write port is disabled.
 import { ContractExecuteTransaction, ContractId, Hbar, AccountId, ScheduleCreateTransaction, Timestamp, TopicId, TopicMessageSubmitTransaction, type Client } from "@hiero-ledger/sdk";
 import { hederaIdToEvmAddress, loadConfig, loadDeployment, stableToken, type Deployment } from "@runway/config";
-import { dnsEncode } from "@runway/core";
+import { dnsEncode, keccak256 } from "@runway/core";
 import { jsonRpcEthCall, v1GetPair, v1GetReserves, type Hex as DexHex } from "@runway/dex";
 import { HEDERA_CHAIN_ID } from "@runway/ens";
 import { ensReader, readBoardBinding, viemConsentChecks } from "@runway/ens/client";
@@ -20,13 +20,50 @@ import type { JsonCaller } from "./engine/structured.js";
 import type { FeedReading } from "./engine/price.js";
 import type { LoggedMessage } from "./state.js";
 import { probeOffer, x402Buyer } from "./x402.js";
-import type { Ports } from "./tick.js";
+import type { Ports, WalletUser } from "./tick.js";
 
 const PLAN_ABI = [
   ...["active", "paused"].map((name) => ({ type: "function" as const, name, stateMutability: "view" as const, inputs: [], outputs: [{ type: "bool" as const }] })),
   ...["heartbeatTimeoutSec", "lastHeartbeat"].map((name) => ({ type: "function" as const, name, stateMutability: "view" as const, inputs: [], outputs: [{ type: "uint256" as const }] })),
   { type: "function" as const, name: "heartbeat", stateMutability: "nonpayable" as const, inputs: [], outputs: [] },
 ] as const;
+const USER_PLAN_ABI = [
+  ...["active", "paused"].map((name) => ({ type: "function" as const, name, stateMutability: "view" as const, inputs: [], outputs: [{ type: "bool" as const }] })),
+  ...["heartbeatTimeoutSec", "lastHeartbeat"].map((name) => ({ type: "function" as const, name, stateMutability: "view" as const, inputs: [], outputs: [{ type: "uint256" as const }] })),
+  { type: "function" as const, name: "agent", stateMutability: "view" as const, inputs: [], outputs: [{ type: "address" as const }] },
+] as const;
+const DCA_VAULT_ABI = [
+  { type: "function", name: "users", stateMutability: "view", inputs: [], outputs: [{ type: "address[]" }] },
+  { type: "function", name: "remainingThisWeek", stateMutability: "view", inputs: [{ name: "user", type: "address" }], outputs: [{ type: "uint256" }] },
+  {
+    type: "function",
+    name: "config",
+    stateMutability: "view",
+    inputs: [{ name: "user", type: "address" }],
+    outputs: [
+      {
+        type: "tuple",
+        components: [
+          { name: "direction", type: "uint8" },
+          { name: "active", type: "bool" },
+          { name: "maxSlippageBps", type: "uint16" },
+          { name: "weeklyBudget", type: "uint64" },
+          { name: "maxPerBuy", type: "uint64" },
+          { name: "week", type: "uint64" },
+          { name: "spentThisWeek", type: "uint64" },
+        ],
+      },
+    ],
+  },
+  { type: "function", name: "execute", stateMutability: "nonpayable", inputs: [{ name: "user", type: "address" }, { name: "amount", type: "uint256" }], outputs: [{ name: "out", type: "uint256" }] },
+] as const;
+const RUNWAY_USERS_ABI = [
+  { type: "function", name: "nodeOf", stateMutability: "view", inputs: [{ name: "a", type: "address" }], outputs: [{ type: "bytes32" }] },
+  { type: "function", name: "text", stateMutability: "view", inputs: [{ name: "node", type: "bytes32" }, { name: "key", type: "string" }], outputs: [{ type: "string" }] },
+  { type: "function", name: "setText", stateMutability: "nonpayable", inputs: [{ name: "node", type: "bytes32" }, { name: "key", type: "string" }, { name: "value", type: "string" }], outputs: [] },
+] as const;
+/** keccak256("PlanCreated(address,address,bytes32,uint32,address)"), computed once at startup with @runway/core. */
+const PLAN_CREATED = keccak256("PlanCreated(address,address,bytes32,uint32,address)");
 const FEED_ABI = [
   { type: "function", name: "decimals", stateMutability: "view", inputs: [], outputs: [{ type: "uint8" }] },
   {
@@ -266,6 +303,87 @@ export function createRuntime(log: (s: string) => void): AgentRuntime {
         }
       : undefined;
 
+  // ---- "Runway for your wallet" (Phase 20b): personal plans (PlanFactory logs) and the shared DCA vault ----
+  const walletDep = deployment.wallet;
+  const factoryAddr = deployment.plans?.factory?.address;
+  const boardTreasuryEvm = deployment.treasury ? hederaIdToEvmAddress(deployment.treasury.id).toLowerCase() : "";
+  const idCache = new Map<string, string | null>();
+  async function idOf(kind: "accounts" | "contracts", evm: string): Promise<string | null> {
+    const k = `${kind}:${evm.toLowerCase()}`;
+    if (idCache.has(k)) return idCache.get(k)!;
+    const r = await mirror.get<{ account?: string; contract_id?: string }>(`/api/v1/${kind}/${evm}`).catch(() => null);
+    const id = r ? (r.account ?? r.contract_id ?? null) : null;
+    if (id) idCache.set(k, id);
+    return id;
+  }
+  const wallet: Ports["wallet"] =
+    account && (walletDep?.dcaVault || factoryAddr)
+      ? {
+          async users() {
+            const out = new Map<string, WalletUser>();
+            const get = (evm: string) => {
+              const k = evm.toLowerCase();
+              if (!out.has(k)) out.set(k, { evm: k, accountId: null, dca: null, plan: null });
+              return out.get(k)!;
+            };
+            if (walletDep?.dcaVault) {
+              const v = walletDep.dcaVault.address as Address;
+              const list = ((await hed.readContract({ address: v, abi: DCA_VAULT_ABI, functionName: "users" })) as Address[]).slice(0, 50);
+              for (const evm of list) {
+                const [c, rem] = await Promise.all([
+                  hed.readContract({ address: v, abi: DCA_VAULT_ABI, functionName: "config", args: [evm] }) as Promise<{ direction: number; active: boolean; weeklyBudget: bigint; maxPerBuy: bigint }>,
+                  hed.readContract({ address: v, abi: DCA_VAULT_ABI, functionName: "remainingThisWeek", args: [evm] }) as Promise<bigint>,
+                ]);
+                get(evm).dca = { direction: c.direction === 1 ? 1 : 0, weeklyBudget: BigInt(c.weeklyBudget), maxPerBuy: BigInt(c.maxPerBuy), remaining: rem, active: c.active };
+              }
+            }
+            if (factoryAddr) {
+              const r = await mirror.get<{ logs: { topics: string[] }[] }>(`/api/v1/contracts/${factoryAddr}/results/logs?topic0=${PLAN_CREATED}&order=desc&limit=100`).catch(() => null);
+              for (const l of r?.logs ?? []) {
+                const treasury = `0x${(l.topics[1] ?? "").slice(26)}`.toLowerCase();
+                const planAddr = `0x${(l.topics[2] ?? "").slice(26)}` as Address;
+                if (treasury === boardTreasuryEvm || out.get(treasury)?.plan) continue;
+                const read = (fn: string) => hed.readContract({ address: planAddr, abi: USER_PLAN_ABI, functionName: fn } as never) as Promise<unknown>;
+                const ag = ((await read("agent").catch(() => "")) as string).toLowerCase();
+                if (ag !== account.address.toLowerCase()) continue; // someone else's agent
+                const [active, paused, hb, last] = await Promise.all([read("active"), read("paused"), read("heartbeatTimeoutSec"), read("lastHeartbeat")]);
+                const id = (await idOf("contracts", planAddr)) ?? planAddr;
+                get(treasury).plan = { id, address: planAddr, active: active as boolean, paused: paused as boolean, heartbeatTimeoutSec: Number(hb), lastHeartbeat: Number(last) };
+                if (out.size >= 50) break;
+              }
+            }
+            for (const u of out.values()) u.accountId = await idOf("accounts", u.evm);
+            return [...out.values()];
+          },
+          async executeDca(evm, amount) {
+            if (!hedWallet || !walletDep?.dcaVault) throw new Error("no agent key or DCA vault");
+            const tx = await hedWallet.writeContract({ address: walletDep.dcaVault.address as Address, abi: DCA_VAULT_ABI, functionName: "execute", args: [evm as Address, amount], gas: 1_500_000n } as never);
+            const r = await hed.waitForTransactionReceipt({ hash: tx, timeout: 120_000 });
+            if (r.status !== "success") throw new Error(`DCA execute reverted: ${tx}`);
+            return { tx };
+          },
+          async heartbeatPlan(address) {
+            if (!hedWallet) throw new Error("no agent key");
+            const tx = await hedWallet.writeContract({ address: address as Address, abi: PLAN_ABI, functionName: "heartbeat", args: [], gas: 150_000n } as never);
+            const r = await hed.waitForTransactionReceipt({ hash: tx, timeout: 120_000 });
+            if (r.status !== "success") throw new Error(`user plan heartbeat reverted: ${tx}`);
+            return { tx };
+          },
+          async writeStatus(evm, status) {
+            const u = walletDep?.users;
+            if (!u || !ensWallet) return null;
+            const node = (await ensPub.readContract({ address: u.contract as Address, abi: RUNWAY_USERS_ABI, functionName: "nodeOf", args: [evm as Address] })) as Hex;
+            if (/^0x0{64}$/.test(node)) return null;
+            const cur = (await ensPub.readContract({ address: u.contract as Address, abi: RUNWAY_USERS_ABI, functionName: "text", args: [node, "runway.status"] })) as string;
+            if (cur === status) return null;
+            const tx = await ensWallet.writeContract({ address: u.contract as Address, abi: RUNWAY_USERS_ABI, functionName: "setText", args: [node, "runway.status", status] } as never);
+            const r = await ensPub.waitForTransactionReceipt({ hash: tx, timeout: 180_000 });
+            if (r.status !== "success") throw new Error(`runway.status write reverted: ${tx}`);
+            return { tx };
+          },
+        }
+      : undefined;
+
   const ports: Ports = {
     agentId,
     network: cfg.network,
@@ -352,6 +470,7 @@ export function createRuntime(log: (s: string) => void): AgentRuntime {
 
     ...(execution ? { execution } : {}),
     ...(data ? { data } : {}),
+    ...(wallet ? { wallet } : {}),
     ...(treasuryId
       ? {
           decisions: {

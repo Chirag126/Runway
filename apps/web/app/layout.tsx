@@ -22,9 +22,17 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           UNAUDITED hackathon software. {cfg.network === "testnet" ? "Testnet only: Hedera testnet + Sepolia ENS." : "Mainnet with tiny caps; pause is armed."}
         </div>
         <header className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
-          <a href="/" className="text-lg font-semibold tracking-tight">
-            Runway
-          </a>
+          <nav className="flex items-center gap-5">
+            <a href="/" className="text-lg font-semibold tracking-tight">
+              Runway
+            </a>
+            <a href={`/n/${cfg.ensName}`} className="text-sm text-muted-foreground hover:text-foreground">
+              Treasury
+            </a>
+            <a href="/me" className="text-sm text-muted-foreground hover:text-foreground">
+              For your wallet
+            </a>
+          </nav>
           <div className="flex items-center gap-3">
             <NetworkBadge network={cfg.network} ensChain={cfg.constants.ens.chainName} />
             <WalletBar projectId={cfg.reownProjectId} network={cfg.network} />

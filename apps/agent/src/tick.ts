@@ -13,6 +13,7 @@ import type { Decision } from "./engine/engine.js";
 import { APPROVAL_WINDOW_SEC, decisionRef, routeSwap, swapIntentKey, swapKey, type ExecLimits, type Route } from "./exec.js";
 import { decideHeartbeat, statusLine, type HeartbeatDecision, type Observation } from "./gating.js";
 import { heartbeatKey, withheldKey } from "./keys.js";
+import { dcaSize } from "./wallet/dca.js";
 import { addReading, addReceipt, applyMessages, emptyState, type AgentState, type LoggedMessage } from "./state.js";
 
 /** Decision engine wiring. Absent (e.g. heartbeat-only tests): no decisions. */
@@ -40,6 +41,7 @@ export interface Ports {
   decisions?: DecisionPorts;
   execution?: ExecutionPorts;
   data?: DataPorts;
+  wallet?: WalletPorts;
 }
 
 /** What a seller advertises in its 402 response (x402 exact scheme on Hedera). */
@@ -81,6 +83,26 @@ export function sellerName(url: string): string {
   const u = new URL(url);
   const prefix = u.pathname.split("/v1/")[0]!.replace(/\/$/, "");
   return `${u.host}${prefix}`;
+}
+
+/** One "Runway for your wallet" user, as read from the chains (DcaVault on Hedera, PlanFactory logs). */
+export interface WalletUser {
+  /** EVM address (their wallet; the plan's treasury) */
+  evm: string;
+  accountId: string | null;
+  dca: { direction: 0 | 1; weeklyBudget: bigint; maxPerBuy: bigint; remaining: bigint; active: boolean } | null;
+  plan: { id: string; address: string; active: boolean; paused: boolean; lastHeartbeat: number; heartbeatTimeoutSec: number } | null;
+}
+
+/** Phase 20b wiring. Absent: no personal plans or DCA are served. */
+export interface WalletPorts {
+  users(): Promise<WalletUser[]>;
+  /** DcaVault.execute(user, amount) as the agent (operator) */
+  executeDca(evm: string, amount: bigint): Promise<{ tx: string }>;
+  /** RunwayPlan.heartbeat() on a user's plan (the agent is that plan's agent) */
+  heartbeatPlan(address: string): Promise<{ tx: string }>;
+  /** runway.status under <label>.users.<root>; null when the user has no name */
+  writeStatus(evm: string, status: string, updatedIso: string): Promise<{ tx: string } | null>;
 }
 
 /** Execution wiring (Phase 14). Absent: decisions are logged but never executed. */
@@ -168,6 +190,7 @@ export class Agent {
 
       await this.decisionStep(obs, actions);
       await this.execStep(obs, actions);
+      await this.walletStep(obs, actions);
 
       const status = statusLine(d, plan);
       if (obs.canWrite) {
@@ -393,6 +416,107 @@ export class Agent {
       }
     } catch (e) {
       actions.push(`news purchase error: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+    }
+  }
+
+  /**
+   * "Runway for your wallet": per user, at most once per day, a smart-DCA buy within their on-chain caps
+   * (dca-intent on HCS before the transaction, so it is never sent twice), a heartbeat for their personal plan so
+   * its fallback rule stays disarmed while the agent is alive, and their status on <label>.users.<root>.
+   * One user's failure never blocks another.
+   */
+  private statusWritten = new Map<string, string>();
+  async walletStep(obs: Awaited<ReturnType<Ports["observe"]>>, actions: string[]) {
+    const wp = this.p.wallet;
+    if (!wp || !obs.canWrite) return;
+    let users: WalletUser[];
+    try {
+      users = await wp.users();
+    } catch (e) {
+      actions.push(`wallet users unreadable: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+      return;
+    }
+    const day = Math.floor(obs.nowSec / 86_400);
+    const ok = this.state.readings.filter((r) => r.ok);
+    const price = ok.at(-1)?.priceE8 ?? null;
+    const avg = ok.length ? ok.reduce((a, r) => a + r.priceE8, 0n) / BigInt(ok.length) : null;
+    const sig = this.state.latestSignal;
+    const vol = sig && isFresh(sig, obs.nowSec) ? sig.dailyVolBps : null;
+    for (const u of users) {
+      const tag = u.evm.toLowerCase().slice(2, 12);
+      const env = (topic: "decisions" | "plans", type: HcsEnvelope["type"], id: string, payload: Record<string, unknown>): HcsEnvelope => ({
+        schema: "runway.hcs/1",
+        network: this.p.network,
+        topic,
+        type,
+        id,
+        ts: iso(obs.nowSec),
+        agent: this.p.agentId,
+        policyHash: null,
+        planHash: null,
+        payload: { user: u.evm.toLowerCase(), account: u.accountId, ...payload },
+      });
+      const notes: string[] = [];
+      // ---- personal plan heartbeat
+      try {
+        const pl = u.plan;
+        if (pl && pl.active && !pl.paused) {
+          const half = Math.max(300, Math.floor(pl.heartbeatTimeoutSec / 2));
+          const bucket = Math.floor(obs.nowSec / half);
+          const key = `uhb-${pl.id.replace(/^0\.0\./, "")}-${bucket}`;
+          if (obs.nowSec - pl.lastHeartbeat >= half && !this.state.done.has(key)) {
+            const r = await wp.heartbeatPlan(pl.address);
+            await this.logOnce(env("plans", "heartbeat-sent", key, { planId: pl.id, bucket, periodSec: half, tx: r.tx, personal: true }), actions);
+          }
+          notes.push(`protected by plan ${pl.id}`);
+        } else if (pl) notes.push(`plan ${pl.id} ${pl.active ? "paused" : "not active"}`);
+      } catch (e) {
+        actions.push(`user ${tag} heartbeat failed: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+      }
+      // ---- smart DCA
+      try {
+        const c = u.dca;
+        if (c && c.active) {
+          const keys = { intent: `dcai-${tag}-${day}`, done: `dca-${tag}-${day}`, skip: `dcas-${tag}-${day}` };
+          const seen = this.state.done.has(keys.intent) || this.state.done.has(keys.done) || this.state.done.has(keys.skip);
+          if (!seen) {
+            if (price === null) {
+              await this.logOnce(env("decisions", "dca-skipped", keys.skip, { code: "PRICE_INVALID", reason: "no accepted oracle reading yet" }), actions);
+            } else {
+              const z = dcaSize({ direction: c.direction, weeklyBudget: c.weeklyBudget, maxPerBuy: c.maxPerBuy, remainingThisWeek: c.remaining, priceE8: price, avgE8: avg, dailyVolBps: vol });
+              if (z.amount === 0n) {
+                await this.logOnce(env("decisions", "dca-skipped", keys.skip, { code: "skip" in z ? z.skip : "ZERO", reason: z.why.slice(0, 160) }), actions);
+              } else {
+                const dir = c.direction === 0 ? "sell-hbar" : "buy-hbar";
+                await this.logOnce(env("decisions", "dca-intent", keys.intent, { direction: dir, amount: z.amount.toString(), priceE8: price.toString(), why: z.why.slice(0, 160) }), actions);
+                try {
+                  const r = await wp.executeDca(u.evm, z.amount);
+                  await this.logOnce(env("decisions", "dca-executed", keys.done, { direction: dir, amount: z.amount.toString(), tx: r.tx }), actions);
+                  notes.push(`DCA ${dir} ${z.amount} today`);
+                } catch (e) {
+                  const msg = e instanceof Error ? e.message.split("\n")[0]! : String(e);
+                  await this.logOnce(env("decisions", "dca-skipped", keys.done, { code: "EXECUTION_FAILED", reason: msg.slice(0, 160) }), actions);
+                }
+              }
+            }
+          }
+          if (!notes.some((n) => n.startsWith("DCA"))) notes.push(`DCA ${c.direction === 0 ? "to USDC" : "into HBAR"} on`);
+        }
+      } catch (e) {
+        actions.push(`user ${tag} DCA failed: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+      }
+      // ---- status on ENS (once per day per change)
+      try {
+        const status = notes.length ? notes.join("; ") : "watching";
+        const k = `${u.evm.toLowerCase()}:${day}:${status}`;
+        if (this.statusWritten.get(u.evm.toLowerCase()) !== k) {
+          const r = await wp.writeStatus(u.evm, status, iso(obs.nowSec));
+          this.statusWritten.set(u.evm.toLowerCase(), k);
+          if (r) actions.push(`user ${tag} ens runway.status "${status}" tx ${r.tx}`);
+        }
+      } catch (e) {
+        actions.push(`user ${tag} status not written: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+      }
     }
   }
 

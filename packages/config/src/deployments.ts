@@ -107,6 +107,16 @@ export const deploymentSchema = z.object({
         .optional(),
     })
     .optional(),
+  /** Phase 20b "Runway for your wallet": the shared DCA vault (Hedera) and user names <label>.users.<root> (ENS). */
+  wallet: z
+    .object({
+      dcaOracle: contractDep.optional(),
+      dcaVault: contractDep.optional(),
+      users: z
+        .object({ contract: z.string(), registry: z.string(), name: z.string(), parentNode: z.string(), tx: z.string(), registryTx: z.string().nullable(), safeTx: z.string().nullable(), at: iso })
+        .optional(),
+    })
+    .optional(),
   /** Phase 20a: the agent's portable identity: HCS-14 UAID, ERC-8004 registration (Sepolia), ENSIP-25 link. */
   agentIdentity: z
     .object({

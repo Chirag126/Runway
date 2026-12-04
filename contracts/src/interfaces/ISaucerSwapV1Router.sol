@@ -9,5 +9,10 @@ interface ISaucerSwapV1Router {
         payable
         returns (uint256[] memory amounts);
 
+    /// docs.saucerswap.finance/developers/v1/swap/swap-tokens-for-hbar
+    function swapExactTokensForETH(uint256 amountIn, uint256 amountOutMin, address[] calldata path, address to, uint256 deadline)
+        external
+        returns (uint256[] memory amounts);
+
     function getAmountsOut(uint256 amountIn, address[] calldata path) external view returns (uint256[] memory amounts);
 }
