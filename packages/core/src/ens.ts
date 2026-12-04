@@ -35,6 +35,11 @@ export const COIN_TYPE_ETH = 60n;
  */
 export const REPORT_KEYS = ["report.status", "report.runway", "report.last-check", "report.last-action", "report.updated"] as const;
 export type ReportKey = (typeof REPORT_KEYS)[number];
+/** The data-demand board: what the agent currently wants to buy (x402), one key per product (Phase 15). */
+export const BUY_KEYS = ["buy.hbar-volatility"] as const;
+/** Every key the agent may write. */
+export const AGENT_KEYS = [...REPORT_KEYS, ...BUY_KEYS] as const;
+export type AgentKey = (typeof AGENT_KEYS)[number];
 
 /** Subnames under the treasury name. `agent` = the agent's identity; `treasuries` = parent of team names (Phase 22). */
 export const TREE_SUBNAMES = ["agent", "treasuries"] as const;
@@ -81,7 +86,7 @@ export interface DesiredTree {
   addrs: { name: string; coinType: bigint; address: `0x${string}` }[];
   subnames: string[];
   /** Keys the agent gets per-key ROLE_SET_TEXT for. */
-  agentKeys: readonly ReportKey[];
+  agentKeys: readonly AgentKey[];
 }
 
 /**
@@ -106,14 +111,14 @@ export function desiredTree(o: {
   texts.push({ name: o.root, key: "description", value: "Runway: AI treasury agent with a board-approved, self-executing crisis plan on Hedera. UNAUDITED." });
   texts.push({ name: o.root, key: "hedera.treasury", value: `${o.hederaNetwork}:${o.treasuryHederaId}` });
   if (o.url) texts.push({ name: o.root, key: "url", value: o.url });
-  texts.push({ name: agent, key: "description", value: `Runway agent for ${o.root}. May write only: ${REPORT_KEYS.join(", ")}.` });
+  texts.push({ name: agent, key: "description", value: `Runway agent for ${o.root}. May write only: ${AGENT_KEYS.join(", ")}.` });
   texts.push({ name: agent, key: "hedera.account", value: `${o.hederaNetwork}:${o.agentHederaId}` });
   return {
     root: o.root,
     texts,
     addrs: [{ name: agent, coinType: COIN_TYPE_ETH, address: o.agentEvm }],
     subnames: TREE_SUBNAMES.map((s) => `${s}.${o.root}`),
-    agentKeys: REPORT_KEYS,
+    agentKeys: AGENT_KEYS,
   };
 }
 

@@ -25,6 +25,7 @@ import {
   POLICY_HASH_KEY,
   POLICY_KEYS,
   REPORT_KEYS,
+  AGENT_KEYS,
   type PolicyKey,
 } from "@runway/core";
 import { MirrorClient } from "@runway/hedera";
@@ -295,7 +296,7 @@ async function main(): Promise<number> {
       const exec = await executorFor(parseEther("0.01"));
       console.log("  4) board Safe transaction (2 board keys sign locally; executor pays gas)");
       const b = await safeExecBatch({ pub: pub as never, executor: exec as never, safe, signers: board, calls });
-      d = { ...d, ens: { ...d.ens!, batches: [...(d.ens?.batches ?? []), { tx: b.tx, safeNonce: b.nonce, calls: b.calls, at: now() }], agent: { address: agent.address, keys: [...REPORT_KEYS] } } };
+      d = { ...d, ens: { ...d.ens!, batches: [...(d.ens?.batches ?? []), { tx: b.tx, safeNonce: b.nonce, calls: b.calls, at: now() }], agent: { address: agent.address, keys: [...AGENT_KEYS] } } };
       saveDeployment(d);
     }
     if (dry) return 0;

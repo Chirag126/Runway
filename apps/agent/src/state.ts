@@ -4,6 +4,8 @@
 import type { HcsEnvelope } from "@runway/hedera";
 import { readingFromPayload } from "./engine/cycle.js";
 import type { PastReading } from "./engine/price.js";
+import type { Receipt } from "./data/budget.js";
+import type { VolSignal } from "./data/signal.js";
 
 export interface AgentState {
   /** Every idempotency key already written to HCS by this agent. */
@@ -15,10 +17,14 @@ export interface AgentState {
   messages: number;
   /** Price readings from this agent's logged decisions, oldest first (last 10): the oracle guard's memory. */
   readings: PastReading[];
+  /** purchase-receipts (data budget accounting) */
+  receipts: Receipt[];
+  /** newest purchased signal (numbers only, as logged) */
+  latestSignal: VolSignal | null;
 }
 
 export function emptyState(): AgentState {
-  return { done: new Set(), lastHeartbeatBucket: new Map(), cursor: new Map(), messages: 0, readings: [] };
+  return { done: new Set(), lastHeartbeatBucket: new Map(), cursor: new Map(), messages: 0, readings: [], receipts: [], latestSignal: null };
 }
 
 export interface LoggedMessage {
@@ -43,6 +49,7 @@ export function applyMessages(s: AgentState, msgs: LoggedMessage[], agentId: str
       }
     }
     if (m.envelope.type === "decision") addReading(s, m.envelope.payload);
+    if (m.envelope.type === "purchase-receipt") addReceipt(s, m.envelope.payload);
   }
   return s;
 }
@@ -57,4 +64,14 @@ export function addReading(s: AgentState, payload: Record<string, unknown>): voi
   if (!r) return;
   s.readings.push(r);
   if (s.readings.length > 10) s.readings.splice(0, s.readings.length - 10);
+}
+
+/** Record a purchase-receipt: its USD cost for the budget and its (already validated) signal. */
+export function addReceipt(s: AgentState, payload: Record<string, unknown>): void {
+  const p = payload as { at?: unknown; amountUsd6?: unknown; signal?: unknown };
+  if (typeof p.at === "number" && typeof p.amountUsd6 === "string" && /^\d+$/.test(p.amountUsd6)) s.receipts.push({ at: p.at, amountUsd6: BigInt(p.amountUsd6) });
+  const sig = p.signal as VolSignal | undefined;
+  if (sig && typeof sig.asOf === "number" && typeof sig.dailyVolBps === "number" && typeof sig.validForSec === "number") {
+    if (!s.latestSignal || sig.asOf >= s.latestSignal.asOf) s.latestSignal = sig;
+  }
 }

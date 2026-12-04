@@ -72,7 +72,8 @@ export function promptContext(policy: Policy, h: Holdings, price: PriceSnapshot,
     holdings: { usdc: usd(h.usd6), hbar: formatUnits(h.tinybar, 8, 2), hbar_value_usd: usd(view.hbarValueUsd6), hbar_spendable_usd: usd(spendableUsd6) },
     runway: {
       months: months(view.runwayMilliMonths),
-      months_if_hbar_minus_30pct: months(view.stressedRunwayMilliMonths),
+      stress_drop_pct: view.stressBps / 100,
+      months_under_stress: months(view.stressedRunwayMilliMonths),
       target_months: months(view.targetMilliMonths),
       scenarios: view.scenarios.map((s) => ({ hbar_drop_pct: s.dropBps / 100, value_usd: usd(s.valueUsd6), months: months(s.runwayMilliMonths) })),
     },
@@ -93,8 +94,8 @@ export function promptContext(policy: Policy, h: Holdings, price: PriceSnapshot,
 
 export const SYSTEM_PROMPT = [
   "You are the treasury agent for a small organisation whose treasury holds HBAR and USDC on Hedera.",
-  "Goal: keep enough runway (months of spending) even if HBAR falls 30%, and never let USDC fall below the protected amount (minimum reserve plus payments due within 30 days).",
+  "Goal: keep enough runway (months of spending) even if HBAR falls by the stress drop (stress_drop_pct, at least 30%), and never let USDC fall below the protected amount (minimum reserve plus payments due within 30 days).",
   "Choose exactly one action: hold, derisk (sell HBAR for USDC) or rebuy (buy HBAR with USDC).",
-  "Hard limits (a validator rejects anything outside them): amount at most max_trade_usdc; slippage at most max_slippage_bps; venue must be in allowed_protocols; derisk at most hbar_spendable_usd and at most liquidity.max_derisk_within_slippage_usdc; rebuy must keep USDC at or above protected_usdc and the -30% runway at or above target.",
+  "Hard limits (a validator rejects anything outside them): amount at most max_trade_usdc; slippage at most max_slippage_bps; venue must be in allowed_protocols; derisk at most hbar_spendable_usd and at most liquidity.max_derisk_within_slippage_usdc; rebuy must keep USDC at or above protected_usdc and the runway under stress at or above target.",
   "Prefer hold when runway is comfortably above target. Reply only with the JSON object; keep the note to one short sentence.",
 ].join(" ");

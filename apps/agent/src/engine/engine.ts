@@ -22,7 +22,8 @@ import { oracleMinOut, v1AmountOut, v1MaxInForImpact } from "@runway/dex";
 import type { ObservedBurn } from "./burn.js";
 import type { Pool, PriceSnapshot } from "./price.js";
 
-export const STRESS_DROP_BPS = 3000; // the -30% scenario drives de-risking
+/** Default stress: HBAR -30%. A fresh purchased volatility signal (Phase 15) can make it harsher, never milder. */
+export const STRESS_DROP_BPS = 3000;
 export const ACTIONS = ["hold", "derisk", "rebuy"] as const;
 export type Action = (typeof ACTIONS)[number];
 /** derisk = sell HBAR for USDC; rebuy = buy HBAR with USDC. */
@@ -50,10 +51,13 @@ export interface RunwayView {
   runwayMilliMonths: bigint | null;
   stressedRunwayMilliMonths: bigint | null;
   targetMilliMonths: bigint;
+  /** the HBAR drop (bps) that drives de-risking: 3000, or more when a purchased signal says so */
+  stressBps: number;
   scenarios: Scenario[];
 }
 
-export function runwayView(policy: Policy, h: Holdings, price: PriceSnapshot, burn: ObservedBurn | null, nowSec: number): RunwayView {
+export function runwayView(policy: Policy, h: Holdings, price: PriceSnapshot, burn: ObservedBurn | null, nowSec: number, stressBps: number = STRESS_DROP_BPS): RunwayView {
+  const stress = Math.min(9000, Math.max(STRESS_DROP_BPS, Math.round(stressBps)));
   const observed = burn?.monthlyUsd6 ?? null;
   const burnUsd6 = effectiveBurnUsd6(policy.monthlyBurnUsd6, observed ?? 0n);
   const prot = protectedUsd6(policy, nowSec);
@@ -65,19 +69,20 @@ export function runwayView(policy: Policy, h: Holdings, price: PriceSnapshot, bu
     protectedUsd6: prot,
     shortfallUsd6: stableShortfallUsd6(h, prot),
     targetMilliMonths: policy.runwayTargetMilliMonths,
+    stressBps: stress,
   };
   if (!price.ok) {
     // Without a usable price only the stable side is known: runway counts USDC alone (conservative).
     return { ...base, priceE8: null, valueUsd6: null, hbarValueUsd6: null, runwayMilliMonths: runwayMilliMonths(h.usd6, burnUsd6), stressedRunwayMilliMonths: null, scenarios: [] };
   }
-  const sc = scenarios(h, price.priceE8, burnUsd6, [0, 1000, STRESS_DROP_BPS, 5000]);
+  const sc = scenarios(h, price.priceE8, burnUsd6, [...new Set([0, 1000, STRESS_DROP_BPS, 5000, stress])].sort((a, b) => a - b));
   return {
     ...base,
     priceE8: price.priceE8,
     valueUsd6: treasuryValueUsd6(h, price.priceE8),
     hbarValueUsd6: hbarValueUsd6(h.tinybar, price.priceE8),
     runwayMilliMonths: sc[0]!.runwayMilliMonths,
-    stressedRunwayMilliMonths: sc.find((s) => s.dropBps === STRESS_DROP_BPS)!.runwayMilliMonths,
+    stressedRunwayMilliMonths: sc.find((s) => s.dropBps === stress)!.runwayMilliMonths,
     scenarios: sc,
   };
 }
@@ -124,8 +129,8 @@ const hold = (source: Proposal["source"], note: string, policy: Policy): Proposa
  * Deterministic baseline (also the LLM-down path):
  *  1. no usable price -> hold;
  *  2. USDC below the protected amount (min reserve + payments due in 30 days) -> sell HBAR for the shortfall;
- *  3. runway under the -30% scenario below target -> sell enough HBAR that the stressed runway reaches the target
- *     (each USD moved from HBAR to USDC adds 0.30 USD of stressed value);
+ *  3. runway under the stress scenario (-30%, or harsher per a fresh purchased signal) below target -> sell enough
+ *     HBAR that the stressed runway reaches the target (each USD moved to USDC adds `stress` USD of stressed value);
  *  4. otherwise hold.
  * Sizes are clamped to max-trade, to the HBAR above the gas reserve and to what the pool can absorb within the
  * policy's max slippage (so a thin pool gets a smaller trade instead of a refused one).
@@ -145,10 +150,10 @@ export function baseline(c: EngineContext): Proposal {
   }
   const stressed = view.stressedRunwayMilliMonths!;
   if (stressed < view.targetMilliMonths) {
-    const stressedValue = view.scenarios.find((s) => s.dropBps === STRESS_DROP_BPS)!.valueUsd6;
+    const stressedValue = view.scenarios.find((s) => s.dropBps === view.stressBps)!.valueUsd6;
     const needValue = (view.targetMilliMonths * view.burnUsd6 + 999n) / 1000n;
     const gain = needValue - stressedValue;
-    const want = (gain * 10_000n + BigInt(STRESS_DROP_BPS) - 1n) / BigInt(STRESS_DROP_BPS);
+    const want = (gain * 10_000n + BigInt(view.stressBps) - 1n) / BigInt(view.stressBps);
     const amt = size(want);
     if (amt > 0n) return { source: "baseline", action: "derisk", amountUsd6: amt, maxSlippageBps: policy.maxSlippageBps, venue, note: "stressed runway (-30%) below target" };
     return hold("baseline", liq === 0n ? "stressed runway below target but the pool is too far from the oracle to sell within max slippage" : "stressed runway below target but no spendable HBAR", policy);
@@ -202,7 +207,7 @@ export function validate(p: Proposal, c: EngineContext): Validation {
     if (amountIn > h.usd6) codes.push("INSUFFICIENT");
     else if (h.usd6 - amountIn < view.protectedUsd6) codes.push("RESERVE_BREACH");
     // Buying HBAR adds shock exposure: the stressed runway must stay at or above target afterwards.
-    const stressedAfter = view.scenarios.find((s) => s.dropBps === STRESS_DROP_BPS)!.valueUsd6 - (p.amountUsd6 * BigInt(STRESS_DROP_BPS)) / 10_000n;
+    const stressedAfter = view.scenarios.find((s) => s.dropBps === view.stressBps)!.valueUsd6 - (p.amountUsd6 * BigInt(view.stressBps)) / 10_000n;
     if (runwayMilliMonths(stressedAfter > 0n ? stressedAfter : 0n, view.burnUsd6) < view.targetMilliMonths) codes.push("RUNWAY_RISK");
   }
 

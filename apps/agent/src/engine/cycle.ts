@@ -23,10 +23,10 @@ export interface TreasuryObservation {
 
 export type Proposer = (context: unknown) => Promise<LlmOutcome>;
 
-export async function runCycle(policy: Policy, t: TreasuryObservation, history: readonly PastReading[], nowSec: number, propose: Proposer | null): Promise<Decision> {
+export async function runCycle(policy: Policy, t: TreasuryObservation, history: readonly PastReading[], nowSec: number, propose: Proposer | null, stressBps?: number): Promise<Decision> {
   const price = guardPrice(t.feed, t.pool, history, t.guard, nowSec);
   const burn = price.ok ? observedBurn(t.txs, t.treasuryId, t.usdcTokenId, price.priceE8, nowSec, t.txsComplete) : null;
-  const view = runwayView(policy, t.holdings, price, burn, nowSec);
+  const view = runwayView(policy, t.holdings, price, burn, nowSec, stressBps);
   const ctx: EngineContext = { nowSec, policy, holdings: t.holdings, price, view, pool: t.pool, minHbarTinybar: GAS_RESERVE_TINYBAR };
   let llm: LlmOutcome = { kind: "off" };
   if (propose) {
@@ -67,6 +67,7 @@ export function decisionPayload(d: Decision, bucket: number, periodSec: number):
     runway: {
       mm: s(v.runwayMilliMonths),
       stressedMm: s(v.stressedRunwayMilliMonths),
+      stressBps: v.stressBps,
       targetMm: s(v.targetMilliMonths),
       burnUsd6: s(v.burnUsd6),
       burnSrc: v.burnSource,

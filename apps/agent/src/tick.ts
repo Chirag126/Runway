@@ -1,12 +1,17 @@
 // One agent tick: sync own HCS log -> observe chains -> decide -> act (idempotently) -> report to ENS.
 // All I/O goes through Ports so the whole loop is testable against a fake world (tick.test.ts).
 import type { HcsEnvelope } from "@runway/hedera";
+import { hbarValueUsd6, keccak256 } from "@runway/core";
+import { remainingUsd6 } from "./data/budget.js";
+import { extractSignal, isFresh, PRODUCT, stressFromSignal } from "./data/signal.js";
+import { voiGate } from "./data/voi.js";
 import { decisionKey, decisionPayload, runCycle, type Proposer, type TreasuryObservation } from "./engine/cycle.js";
+import { guardPrice } from "./engine/price.js";
 import type { Decision } from "./engine/engine.js";
 import { APPROVAL_WINDOW_SEC, decisionRef, routeSwap, swapIntentKey, swapKey, type ExecLimits, type Route } from "./exec.js";
 import { decideHeartbeat, statusLine, type HeartbeatDecision, type Observation } from "./gating.js";
 import { heartbeatKey, withheldKey } from "./keys.js";
-import { addReading, applyMessages, emptyState, type AgentState, type LoggedMessage } from "./state.js";
+import { addReading, addReceipt, applyMessages, emptyState, type AgentState, type LoggedMessage } from "./state.js";
 
 /** Decision engine wiring. Absent (e.g. heartbeat-only tests): no decisions. */
 export interface DecisionPorts {
@@ -32,6 +37,28 @@ export interface Ports {
   log(line: string): void;
   decisions?: DecisionPorts;
   execution?: ExecutionPorts;
+  data?: DataPorts;
+}
+
+/** What a seller advertises in its 402 response (x402 exact scheme on Hedera). */
+export interface Offer {
+  amountTinybar: bigint;
+  payTo: string;
+  network: string;
+  asset: string;
+}
+
+/** Data purchases (Phase 15). Absent: no purchases, the default stress applies. */
+export interface DataPorts {
+  /** where the product is sold; only its host is logged */
+  sellerUrl: string;
+  network: string;
+  /** probe the seller without paying: its advertised requirements, or null when unreachable */
+  offer(): Promise<Offer | null>;
+  /** pay with x402 (agent account signs; facilitator pays fees) and fetch. Must refuse a higher price or another payee. */
+  buy(o: Offer): Promise<{ tx: string; amountTinybar: bigint; body: string }>;
+  readDemand(): Promise<string>;
+  writeDemand(value: string): Promise<{ tx: string }>;
 }
 
 /** Execution wiring (Phase 14). Absent: decisions are logged but never executed. */
@@ -74,6 +101,8 @@ export class Agent {
   private reported: string | null = null;
   lastDecision: DecisionRecord | null = null;
   lastExec: ExecRecord | null = null;
+  lastPurchase: { key: string; result: string } | null = null;
+  private demand: string | null = null;
   /** Decision computed but not yet on HCS (retry the log, never re-decide or re-ask the LLM). */
   private pending: HcsEnvelope | null = null;
 
@@ -148,7 +177,10 @@ export class Agent {
     try {
       if (this.lastDecision?.key !== key) {
         const t = await dp.observeTreasury();
-        const d = await runCycle(obs.policy.policy, t, this.state.readings, obs.nowSec, dp.propose);
+        await this.purchaseStep(obs, t, bucket, actions);
+        const sig = this.state.latestSignal;
+        const stress = sig && isFresh(sig, obs.nowSec) ? stressFromSignal(sig) : undefined;
+        const d = await runCycle(obs.policy.policy, t, this.state.readings, obs.nowSec, dp.propose, stress);
         this.lastDecision = { key, at: obs.nowSec, decision: d, logged: false };
         this.pending = {
           schema: "runway.hcs/1",
@@ -173,6 +205,92 @@ export class Agent {
       }
     } catch (e) {
       actions.push(`decision error: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+    }
+  }
+
+  /**
+   * One data-purchase decision per period, before the treasury decision it informs: value-of-information gate,
+   * data budget from ENS, x402 payment, isolated extraction, HCS receipt (or skip), ENS demand board. A payment
+   * intent goes to HCS first, so a purchase is attempted at most once per period even across restarts.
+   */
+  async purchaseStep(obs: Awaited<ReturnType<Ports["observe"]>>, t: TreasuryObservation, bucket: number, actions: string[]) {
+    const dp = this.p.data;
+    if (!dp || !obs.canWrite || !obs.policy.ok || !obs.policy.policy) return;
+    const policy = obs.policy.policy;
+    const tr = t.treasuryId.replace(/^0\.0\./, "t");
+    const keys = { buy: `buy-${tr}-${bucket}`, intent: `buyi-${tr}-${bucket}`, skip: `skip-${tr}-${bucket}` };
+    if (this.state.done.has(keys.buy) || this.state.done.has(keys.intent) || this.state.done.has(keys.skip)) return;
+    const env = (type: HcsEnvelope["type"], id: string, payload: Record<string, unknown>): HcsEnvelope => ({
+      schema: "runway.hcs/1",
+      network: this.p.network,
+      topic: "decisions",
+      type,
+      id,
+      ts: iso(obs.nowSec),
+      agent: this.p.agentId,
+      policyHash: obs.policy.ok ? (obs.policy.hash as HcsEnvelope["policyHash"]) : null,
+      planHash: null,
+      payload: { product: PRODUCT, seller: new URL(dp.sellerUrl).host, ...payload },
+    });
+    try {
+      const price = guardPrice(t.feed, t.pool, this.state.readings, t.guard, obs.nowSec);
+      const offer = await dp.offer().catch(() => null);
+      const remaining = remainingUsd6(policy.dataBudgetUsd6, this.state.receipts, obs.nowSec);
+      const cap = policy.dataBudgetUsd6 / 4n; // one purchase may use at most a quarter of the monthly data budget
+      const skip = async (code: string, reason: string, extra: Record<string, unknown> = {}) => {
+        await this.logOnce(env("purchase-skipped", keys.skip, { code, reason: reason.slice(0, 160), budgetLeftUsd6: remaining.toString(), ...extra }), actions);
+        this.lastPurchase = { key: keys.skip, result: `skipped ${code}: ${reason}` };
+      };
+      if (!offer) return await skip("SELLER_DOWN", "seller unreachable or did not answer 402");
+      if (offer.network !== dp.network || offer.asset !== "0.0.0") return await skip("UNSUPPORTED_OFFER", `offer ${offer.network} asset ${offer.asset}; only HBAR on ${dp.network} is accepted`);
+      const offerUsd6 = price.ok ? hbarValueUsd6(offer.amountTinybar, price.priceE8) : 0n;
+      const g = voiGate({ nowSec: obs.nowSec, hbarTinybar: t.holdings.tinybar, priceE8: price.ok ? price.priceE8 : null, latest: this.state.latestSignal, offerUsd6, remainingUsd6: remaining, maxPerPurchaseUsd6: cap });
+
+      // ENS demand board: what the agent wants right now (deterministic: no timestamps, written only on change)
+      const demand = JSON.stringify({ want: g.buy, product: PRODUCT, maxUsd: (Number(cap) / 1e6).toFixed(6), budgetLeftUsd: (Number(remaining) / 1e6).toFixed(6), why: g.buy ? "no fresh signal" : g.code });
+      if (this.demand !== demand) {
+        // Best effort: the board grants the buy.* role (pnpm ens:setup); a missing role never blocks a purchase.
+        try {
+          const cur = await dp.readDemand().catch(() => "");
+          if (cur !== demand) {
+            const w = await dp.writeDemand(demand);
+            actions.push(`ens buy.${PRODUCT} ${demand} tx ${w.tx}`);
+          }
+          this.demand = demand;
+        } catch (e) {
+          actions.push(`ens buy.${PRODUCT} not written: ${e instanceof Error ? e.message.split("\n")[0]!.slice(0, 120) : String(e)}`);
+        }
+      }
+
+      if (!g.buy) return await skip(g.code, g.reason, { voiUsd6: g.voiUsd6.toString(), offerUsd6: offerUsd6.toString() });
+      await this.logOnce(env("purchase-intent", keys.intent, { amountTinybar: offer.amountTinybar.toString(), offerUsd6: offerUsd6.toString(), voiUsd6: g.voiUsd6.toString(), payTo: offer.payTo }), actions);
+      let r: { tx: string; amountTinybar: bigint; body: string };
+      try {
+        r = await dp.buy(offer);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message.split("\n")[0]! : String(e);
+        await this.logOnce(env("purchase-skipped", keys.buy, { code: "PAYMENT_FAILED", reason: msg.slice(0, 160), budgetLeftUsd6: remaining.toString() }), actions);
+        this.lastPurchase = { key: keys.buy, result: `payment failed: ${msg}` };
+        return;
+      }
+      const ex = extractSignal(r.body, obs.nowSec);
+      const payload: Record<string, unknown> = {
+        at: obs.nowSec,
+        tx: r.tx,
+        amountTinybar: r.amountTinybar.toString(),
+        amountUsd6: (price.ok ? hbarValueUsd6(r.amountTinybar, price.priceE8) : offerUsd6).toString(),
+        payTo: offer.payTo,
+        voiUsd6: g.voiUsd6.toString(),
+        bodyHash: keccak256(r.body),
+        extraction: ex.ok ? "ok" : `rejected: ${ex.error.slice(0, 60)}`,
+        injectionStripped: ex.injectionStripped,
+        ...(ex.ok ? { signal: ex.signal, droppedFields: ex.droppedFields, stressBps: stressFromSignal(ex.signal) } : {}),
+      };
+      await this.logOnce(env("purchase-receipt", keys.buy, payload), actions);
+      addReceipt(this.state, payload);
+      this.lastPurchase = { key: keys.buy, result: `bought for ${r.amountTinybar} tinybar, tx ${r.tx}; extraction ${payload.extraction}${ex.injectionStripped ? " (injection text stripped)" : ""}` };
+    } catch (e) {
+      actions.push(`purchase error: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
     }
   }
 
