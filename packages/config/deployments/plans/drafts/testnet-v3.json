@@ -1,0 +1,45 @@
+{
+  "schema": "runway.plan/1",
+  "network": "testnet",
+  "version": 3,
+  "treasury": "0.0.11718021",
+  "policyHash": "0xfa5f263499a7233a1f1994d80dd9b3d122541fb05ff8311368fbbb4eec4e4015",
+  "budgetTinybar": "9719762296",
+  "heartbeatTimeoutSec": 3600,
+  "oracle": {
+    "maxAgeSec": 172800,
+    "maxMoveBps": 2000,
+    "recoveryReads": 3,
+    "dexBandBps": 300
+  },
+  "limits": {
+    "maxPerExecutionTinybar": "250008867",
+    "dailyCapTinybar": "1500053202",
+    "maxSlippageBps": 100
+  },
+  "rules": [
+    {
+      "id": "floor-15pct",
+      "mode": "ALWAYS",
+      "triggerBelowE8": "4090982",
+      "stopAboveE8": "4476015",
+      "action": "SELL_HBAR_FOR_USDC",
+      "trancheBps": 1000,
+      "tranches": 5,
+      "intervalSec": 1800
+    },
+    {
+      "id": "fallback-10pct",
+      "mode": "FALLBACK",
+      "triggerBelowE8": "4331628",
+      "stopAboveE8": "4716661",
+      "action": "SELL_HBAR_FOR_USDC",
+      "trancheBps": 1000,
+      "tranches": 3,
+      "intervalSec": 1800
+    }
+  ],
+  "summary": "Reference $0.04813. At -15% ($0.04091) sell 10% of the plan's HBAR every 30 min, max 5. If Runway is silent > 3600s and HBAR is -10%, sell 10% every 30 min, max 3. Each sale <= 2.50 HBAR (~$0.12, pool depth within 1% slippage). Budget 97.20 HBAR.",
+  "notes": "planner candidate (grid): grid",
+  "createdAt": "2026-12-04T14:05:27Z"
+}

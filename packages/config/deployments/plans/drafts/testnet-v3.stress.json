@@ -1,0 +1,119 @@
+{
+  "schema": "runway.stress/1",
+  "planHash": "0x095020bda54abc61a74e8c1ab56c103c603618bfaf169e20f1bee173021e707e",
+  "pass": true,
+  "scoreUsd6": "297240",
+  "candidates": {
+    "total": 24,
+    "passed": 24,
+    "llm": 0
+  },
+  "model": {
+    "checkEverySec": 600,
+    "pool": "SaucerSwap V1 constant product, k fixed, arbitraged to the path price before each check",
+    "evaluator": "packages/core evaluateCheck (parity vectors with RunwayPlan.sol)"
+  },
+  "scenarios": [
+    {
+      "id": "gap-30",
+      "kind": "crash",
+      "source": "synthetic",
+      "title": "Gap down 30% and hold 3 days",
+      "pass": true,
+      "soldTinybar": "1250044335",
+      "securedUsd6": "417775",
+      "deltaUsd6": "-3371",
+      "swaps": 5,
+      "failed": 0,
+      "maxImpactBps": 80
+    },
+    {
+      "id": "bleed-50",
+      "kind": "crash",
+      "source": "synthetic",
+      "title": "Slow bleed to -50% over 14 days",
+      "pass": true,
+      "soldTinybar": "1250044335",
+      "securedUsd6": "506148",
+      "deltaUsd6": "205330",
+      "swaps": 5,
+      "failed": 0,
+      "maxImpactBps": 85
+    },
+    {
+      "id": "v-40",
+      "kind": "recovery",
+      "source": "synthetic",
+      "title": "Crash -40% in 6 h, recover to -5% within a day",
+      "pass": true,
+      "soldTinybar": "1250044335",
+      "securedUsd6": "445548",
+      "deltaUsd6": "-126007",
+      "swaps": 5,
+      "failed": 0,
+      "maxImpactBps": 83
+    },
+    {
+      "id": "chop-10",
+      "kind": "chop",
+      "source": "synthetic",
+      "title": "Sideways chop +-10% for 7 days",
+      "pass": true,
+      "soldTinybar": "0",
+      "securedUsd6": "0",
+      "deltaUsd6": "0",
+      "swaps": 0,
+      "failed": 0,
+      "maxImpactBps": 0
+    },
+    {
+      "id": "dead-35",
+      "kind": "crash",
+      "source": "synthetic",
+      "title": "Crash -35% while the agent is silent (fallback)",
+      "pass": true,
+      "soldTinybar": "2000070936",
+      "securedUsd6": "773561",
+      "deltaUsd6": "147859",
+      "swaps": 8,
+      "failed": 0,
+      "maxImpactBps": 86
+    },
+    {
+      "id": "oracle-gap",
+      "kind": "crash",
+      "source": "synthetic",
+      "title": "Crash -35% with a 6 h oracle outage",
+      "pass": true,
+      "soldTinybar": "1250044335",
+      "securedUsd6": "388005",
+      "deltaUsd6": "-3059",
+      "swaps": 5,
+      "failed": 0,
+      "maxImpactBps": 78
+    },
+    {
+      "id": "hist-worst-14d",
+      "kind": "crash",
+      "source": "coingecko",
+      "title": "HBAR 2026-09-29..2026-10-13 (worst 14-day drawdown in the past year: -28.8%, CoinGecko, rescaled)",
+      "pass": true,
+      "soldTinybar": "1250044335",
+      "securedUsd6": "504733",
+      "deltaUsd6": "76488",
+      "swaps": 5,
+      "failed": 0,
+      "maxImpactBps": 84
+    }
+  ],
+  "diff": [
+    "budgetTinybar: \"2000000000\" -> \"9719762296\"",
+    "limits: {\"maxPerExecutionTinybar\":\"500000000\",\"dailyCapTinybar\":\"1000000000\",\"maxSlippageBps\":100} -> {\"maxPerExecutionTinybar\":\"250008867\",\"dailyCapTinybar\":\"1500053202\",\"maxSlippageBps\":100}",
+    "policyHash: \"0x0000000000000000000000000000000000000000000000000000000000000000\" -> \"0xfa5f263499a7233a1f1994d80dd9b3d122541fb05ff8311368fbbb4eec4e4015\"",
+    "- rule floor-2000bps (ALWAYS)",
+    "- rule fallback-1000bps (FALLBACK)",
+    "+ rule floor-15pct (ALWAYS)",
+    "+ rule fallback-10pct (FALLBACK)"
+  ],
+  "at": "2026-12-04T14:05:27Z"
+}
