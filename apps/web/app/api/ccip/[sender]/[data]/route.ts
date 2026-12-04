@@ -1,8 +1,13 @@
 // CCIP-Read gateway (EIP-3668) for live.<ENS_NAME>, inside runway-web. RunwayOffchainResolver's OffchainLookup
-// points here: GET /api/ccip/{sender}/{data}.json (and POST {sender, data}). The answer comes from the agent's live
-// /health (AGENT_HEALTH_URL) and is signed with GATEWAY_SIGNER_PRIVATE_KEY, whose address the board Safe set as
-// the resolver's signer; the resolver rejects anything unsigned, signed by another key, or expired (5 min).
-import { gatewayAnswer, liveRecords, type AgentHealth, type Hex } from "@runway/ens";
+// points here: GET /api/ccip/{sender}/{data}.json (and POST {sender, data}). The runway is recomputed from Hedera +
+// the ENS policy (liveRunway, the agent's own function), so it stays correct while the agent is down; the agent's
+// /health (AGENT_HEALTH_URL) only adds its status line. Answers are signed with GATEWAY_SIGNER_PRIVATE_KEY, whose
+// address the board Safe set as the resolver's signer; the resolver rejects anything unsigned, signed by another
+// key, or expired (5 min).
+import { gatewayAnswer, liveRecords, type AgentHealth, type ChainRunway, type Hex } from "@runway/ens";
+import { errorText } from "@/lib/result";
+import { getPolicy } from "@/lib/server/data";
+import { gatewayRunway } from "@/lib/server/live";
 import { privateKeyToAccount } from "viem/accounts";
 import { webConfig } from "@/lib/server/config";
 
@@ -34,12 +39,23 @@ async function answer(sender: string, data: string): Promise<Response> {
     return Response.json({ message: "gateway not configured (offchain resolver, GATEWAY_SIGNER_PRIVATE_KEY, AGENT_HEALTH_URL)" }, { status: 503, headers: CORS });
   }
   const account = privateKeyToAccount(`0x${key.replace(/^0x/, "")}` as Hex);
+  let chain: ChainRunway | null = null;
+  let chainError = "chain read failed";
+  try {
+    const p = await getPolicy();
+    if (p.state !== "ok") throw new Error(p.state === "empty" ? p.reason : p.error);
+    const r = await gatewayRunway(p.data.policy, p.data.hash);
+    const v = r.live.view;
+    chain = { runwayMilliMonths: v.runwayMilliMonths, stressedMilliMonths: v.stressedRunwayMilliMonths, targetMilliMonths: v.targetMilliMonths, inputs: r.inputs, asOfSec: r.live.nowSec };
+  } catch (e) {
+    chainError = errorText(e);
+  }
   const a = await gatewayAnswer({
     sender,
     callData: data.replace(/\.json$/, ""),
     resolver: resolver.address,
     liveName: resolver.name,
-    records: liveRecords(await agentHealth(healthUrl), healthUrl),
+    records: liveRecords(chain, await agentHealth(healthUrl), healthUrl, chainError),
     nowSec: Math.floor(Date.now() / 1000),
     ttlSec: TTL_SEC,
     sign: (hash) => account.sign({ hash }),

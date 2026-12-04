@@ -5,25 +5,11 @@
 //   -> status: execute (within auto-approve-limit) | needs-approval (above it, within max-trade) | hold
 // Everything here is pure and integer-only except the injected LLM call. Nothing is executed in Phase 13:
 // the decision is logged; Phase 14 adds the execution paths.
-import {
-  effectiveBurnUsd6,
-  hbarValueUsd6,
-  minBig,
-  protectedUsd6,
-  runwayMilliMonths,
-  scenarios,
-  stableShortfallUsd6,
-  treasuryValueUsd6,
-  type Holdings,
-  type Policy,
-  type Scenario,
-} from "@runway/core";
+import { hbarValueUsd6, minBig, runwayMilliMonths, type Holdings, type Policy, type RunwayView } from "@runway/core";
 import { oracleMinOut, v1AmountOut, v1MaxInForImpact } from "@runway/dex";
-import type { ObservedBurn } from "./burn.js";
 import type { Pool, PriceSnapshot } from "./price.js";
 
-/** Default stress: HBAR -30%. A fresh purchased volatility signal (Phase 15) can make it harsher, never milder. */
-export const STRESS_DROP_BPS = 3000;
+export { STRESS_DROP_BPS, runwayView, type RunwayView } from "@runway/core";
 export const ACTIONS = ["hold", "derisk", "rebuy"] as const;
 export type Action = (typeof ACTIONS)[number];
 /** derisk = sell HBAR for USDC; rebuy = buy HBAR with USDC. */
@@ -36,55 +22,6 @@ export interface Proposal {
   maxSlippageBps: number;
   venue: string;
   note: string;
-}
-
-export interface RunwayView {
-  priceE8: bigint | null;
-  valueUsd6: bigint | null;
-  hbarValueUsd6: bigint | null;
-  policyBurnUsd6: bigint;
-  observedBurnUsd6: bigint | null;
-  burnUsd6: bigint;
-  burnSource: "policy" | "observed";
-  protectedUsd6: bigint;
-  shortfallUsd6: bigint;
-  runwayMilliMonths: bigint | null;
-  stressedRunwayMilliMonths: bigint | null;
-  targetMilliMonths: bigint;
-  /** the HBAR drop (bps) that drives de-risking: 3000, or more when a purchased signal says so */
-  stressBps: number;
-  scenarios: Scenario[];
-}
-
-export function runwayView(policy: Policy, h: Holdings, price: PriceSnapshot, burn: ObservedBurn | null, nowSec: number, stressBps: number = STRESS_DROP_BPS): RunwayView {
-  const stress = Math.min(9000, Math.max(STRESS_DROP_BPS, Math.round(stressBps)));
-  const observed = burn?.monthlyUsd6 ?? null;
-  const burnUsd6 = effectiveBurnUsd6(policy.monthlyBurnUsd6, observed ?? 0n);
-  const prot = protectedUsd6(policy, nowSec);
-  const base = {
-    policyBurnUsd6: policy.monthlyBurnUsd6,
-    observedBurnUsd6: observed,
-    burnUsd6,
-    burnSource: observed !== null && observed > policy.monthlyBurnUsd6 ? ("observed" as const) : ("policy" as const),
-    protectedUsd6: prot,
-    shortfallUsd6: stableShortfallUsd6(h, prot),
-    targetMilliMonths: policy.runwayTargetMilliMonths,
-    stressBps: stress,
-  };
-  if (!price.ok) {
-    // Without a usable price only the stable side is known: runway counts USDC alone (conservative).
-    return { ...base, priceE8: null, valueUsd6: null, hbarValueUsd6: null, runwayMilliMonths: runwayMilliMonths(h.usd6, burnUsd6), stressedRunwayMilliMonths: null, scenarios: [] };
-  }
-  const sc = scenarios(h, price.priceE8, burnUsd6, [...new Set([0, 1000, STRESS_DROP_BPS, 5000, stress])].sort((a, b) => a - b));
-  return {
-    ...base,
-    priceE8: price.priceE8,
-    valueUsd6: treasuryValueUsd6(h, price.priceE8),
-    hbarValueUsd6: hbarValueUsd6(h.tinybar, price.priceE8),
-    runwayMilliMonths: sc[0]!.runwayMilliMonths,
-    stressedRunwayMilliMonths: sc.find((s) => s.dropBps === stress)!.runwayMilliMonths,
-    scenarios: sc,
-  };
 }
 
 export interface EngineContext {

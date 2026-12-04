@@ -1,32 +1,19 @@
 // One decision cycle and its HCS record. The record is compact (one HCS chunk) and carries the price reading,
 // so a restarted agent rebuilds the oracle guard's reference and recovery streak from its own log.
-import { type Holdings, type Policy, TINYBAR_PER_HBAR } from "@runway/core";
-import { observedBurn, type MirrorTx } from "./burn.js";
-import { decide, liquidityCapUsd6, runwayView, spendableHbarUsd6, type Decision, type EngineContext, type LlmOutcome } from "./engine.js";
-import { guardPrice, type FeedReading, type GuardConfig, type PastReading, type Pool } from "./price.js";
+import { liveRunway, type Holdings, type PastReading, type Policy, type TreasuryObservation, TINYBAR_PER_HBAR } from "@runway/core";
+import { decide, liquidityCapUsd6, spendableHbarUsd6, type Decision, type EngineContext, type LlmOutcome } from "./engine.js";
 import { promptContext } from "./proposal.js";
 
 /** HBAR the treasury keeps for gas: scheduled plan checks cost ~0.5 HBAR each (Phase 4/7 evidence). */
 export const GAS_RESERVE_TINYBAR = 20n * TINYBAR_PER_HBAR;
 
-export interface TreasuryObservation {
-  treasuryId: string;
-  usdcTokenId: string;
-  holdings: Holdings;
-  feed: FeedReading | null;
-  pool: Pool | null;
-  /** treasury transactions from the mirror (trailing 30 days) */
-  txs: MirrorTx[];
-  txsComplete: boolean;
-  guard: GuardConfig;
-}
+export type { TreasuryObservation } from "@runway/core";
 
 export type Proposer = (context: unknown) => Promise<LlmOutcome>;
 
 export async function runCycle(policy: Policy, t: TreasuryObservation, history: readonly PastReading[], nowSec: number, propose: Proposer | null, stressBps?: number): Promise<Decision> {
-  const price = guardPrice(t.feed, t.pool, history, t.guard, nowSec);
-  const burn = price.ok ? observedBurn(t.txs, t.treasuryId, t.usdcTokenId, price.priceE8, nowSec, t.txsComplete) : null;
-  const view = runwayView(policy, t.holdings, price, burn, nowSec, stressBps);
+  // Same function as the CCIP-Read gateway and the public profile; the agent adds its HCS price history.
+  const { price, view } = liveRunway(policy, t, nowSec, history, stressBps);
   const ctx: EngineContext = { nowSec, policy, holdings: t.holdings, price, view, pool: t.pool, minHbarTinybar: GAS_RESERVE_TINYBAR };
   let llm: LlmOutcome = { kind: "off" };
   if (propose) {

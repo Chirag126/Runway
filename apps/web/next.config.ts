@@ -15,7 +15,7 @@ if (existsSync(rootEnv)) {
 const nextConfig: NextConfig = {
   // Runway's workspace packages read committed files (deployments JSON) relative to their own location and
   // use Node APIs; load them from node_modules at runtime instead of bundling them.
-  serverExternalPackages: ["@runway/config", "@runway/core", "@runway/hedera", "@runway/ens"],
+  serverExternalPackages: ["@runway/config", "@runway/core", "@runway/dex", "@runway/hedera", "@runway/ens"],
   turbopack: {
     // WalletConnect's logger optionally requires these; they are not used in the browser build.
     resolveAlias: {

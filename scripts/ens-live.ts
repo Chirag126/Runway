@@ -20,7 +20,7 @@ import { safeExecBatch, type SafeCall } from "./lib/safe.js";
 
 const ZERO = "0x0000000000000000000000000000000000000000" as Address;
 const same = (a?: string | null, b?: string | null) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
-const LIVE_KEYS = ["runway", "runway.stressed", "runway.target", "runway.status", "runway.updated", "url"];
+const LIVE_KEYS = ["runway", "runway.stressed", "runway.target", "runway.inputs", "runway.asof", "runway.status", "runway.updated", "url"];
 
 function artifact(name: string): { abi: Abi; bytecode: { object: Hex } } {
   const p = join(repoRoot, "contracts", "out", `${name}.sol`, `${name}.json`);

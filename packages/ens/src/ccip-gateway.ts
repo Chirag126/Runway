@@ -1,37 +1,47 @@
-// The CCIP-Read gateway's answer (pure; the runway-web route only fetches /health and signs). It serves one name,
-// live.<root>, from the agent's live /health JSON:
-//   text "runway"           "<months> months" (treasury runway, from the agent's last decision)
-//   text "runway.stressed"  runway under the decision's stress scenario
+// The CCIP-Read gateway's answer (pure; the runway-web route reads the chains, fetches /health and signs). It serves
+// one name, live.<root>:
+//   text "runway"           "<months> months": the treasury's runway, recomputed from Hedera + ENS on every request
+//                           with liveRunway() from @runway/core (the agent's own engine), so it stays correct
+//                           while the agent is down
+//   text "runway.stressed"  runway under the -30% HBAR scenario
 //   text "runway.target"    the ENS policy target
-//   text "runway.status"    the agent's status line (heartbeating / withheld + reasons)
-//   text "runway.updated"   when the agent decided (ISO)
+//   text "runway.inputs"    the inputs the figure was computed from (balances, feed price and round, burn, reserve)
+//   text "runway.asof"      when it was computed (ISO)
+//   text "runway.status"    the agent's status line from /health, or "agent unreachable"
+//   text "runway.updated"   the agent's last decision or tick (ISO; empty when unreachable)
 //   text "url" / "description"
 //   addr(60)/addr           the agent's address is NOT served (that lives on agent.<root>); empty answers
 // Every answer is signed for (resolver address, request, expiry) and expires after `ttlSec`.
+import { formatMonths } from "@runway/core";
 import { type Hex } from "./abi.js";
 import { decodeInner, decodeResolveCall, dnsDecode, encodeBytesResult, encodeResponse, encodeTextResult, signatureHash } from "./ccip.js";
 
 export interface AgentHealth {
   status?: string;
   lastTick?: { at?: string; status?: string } | null;
-  decision?: {
-    at?: string;
-    runway?: { milliMonths?: string | null; stressedMilliMonths?: string | null; targetMilliMonths?: string | null };
-  } | null;
+  decision?: { at?: string } | null;
 }
 
-const months = (mm: string | null | undefined) => (mm && /^\d+$/.test(mm) ? `${(Number(mm) / 1000).toFixed(3)} months` : "unknown");
+/** The chain-computed runway (from liveRunway) the gateway serves; null when the chains could not be read. */
+export interface ChainRunway {
+  runwayMilliMonths: bigint | null;
+  stressedMilliMonths: bigint | null;
+  targetMilliMonths: bigint;
+  inputs: string;
+  asOfSec: number;
+}
 
-export function liveRecords(h: AgentHealth | null, healthUrl: string): Record<string, string> {
-  const r = h?.decision?.runway;
+export function liveRecords(chain: ChainRunway | null, h: AgentHealth | null, healthUrl: string, chainError = "chain read failed"): Record<string, string> {
   return {
-    runway: h ? months(r?.milliMonths) : "agent unreachable",
-    "runway.stressed": h ? months(r?.stressedMilliMonths) : "agent unreachable",
-    "runway.target": h ? months(r?.targetMilliMonths) : "unknown",
-    "runway.status": h?.lastTick?.status ?? (h ? "no tick yet" : "agent unreachable"),
+    runway: chain ? formatMonths(chain.runwayMilliMonths) : `unavailable: ${chainError}`,
+    "runway.stressed": chain ? formatMonths(chain.stressedMilliMonths) : "unavailable",
+    "runway.target": chain ? formatMonths(chain.targetMilliMonths) : "unavailable",
+    "runway.inputs": chain?.inputs ?? "",
+    "runway.asof": chain ? new Date(chain.asOfSec * 1000).toISOString() : "",
+    "runway.status": h?.lastTick?.status ?? (h ? "no tick yet" : "agent unreachable (runway is computed from the chains)"),
     "runway.updated": h?.decision?.at ?? h?.lastTick?.at ?? "",
     url: healthUrl,
-    description: "Live treasury runway from the Runway agent, served by CCIP-Read and signed by the Runway gateway. UNAUDITED.",
+    description: "Live treasury runway, recomputed from Hedera + ENS on each request, served by CCIP-Read and signed by the Runway gateway. UNAUDITED.",
   };
 }
 

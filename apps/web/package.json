@@ -16,6 +16,7 @@
     "@reown/appkit-adapter-wagmi": "1.8.24",
     "@runway/config": "workspace:*",
     "@runway/core": "workspace:*",
+    "@runway/dex": "workspace:*",
     "@runway/ens": "workspace:*",
     "@runway/hedera": "workspace:*",
     "@tanstack/react-query": "^5.85.0",
