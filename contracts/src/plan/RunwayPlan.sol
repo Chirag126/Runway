@@ -104,8 +104,8 @@ contract RunwayPlan {
         uint32 heartbeatTimeoutSec,
         uint256 ruleCount
     );
-    event PlanActivated(bytes32 planHash, uint256 at);
-    event Heartbeat(uint256 at);
+    event PlanActivated(bytes32 planHash, uint256 timestamp);
+    event Heartbeat(uint256 timestamp);
     event CheckScheduled(uint256 indexed checkNo, uint256 expirySecond, uint256 intervalSec, address scheduleAddress);
     event ScheduleFailed(uint256 indexed checkNo, int64 responseCode, string why);
     event LowBalance(uint256 gasBalanceTinybar, uint256 checksFunded);
@@ -120,7 +120,7 @@ contract RunwayPlan {
     event Executed(uint256 indexed checkNo, bytes32 indexed ruleId, uint16 tranche, uint256 amountInTinybar, uint256 amountOutUsd6, uint256 minOutUsd6);
     event SwapFailed(uint256 indexed checkNo, bytes32 indexed ruleId, string stage, int64 responseCode, bytes reason);
     event PausedSet(bool paused);
-    event Retired(uint256 at);
+    event Retired(uint256 timestamp);
     event PairSet(address pair);
     event EscrowFunded(uint256 amountTinybar, uint256 escrowTinybar);
     event Withdrawn(uint256 amountTinybar);

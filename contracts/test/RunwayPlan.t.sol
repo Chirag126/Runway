@@ -237,7 +237,7 @@ contract RunwayPlanTest is TestBase {
         plan.check();
         assertEq(plan.checks(), 1, "check ran");
         assertEq(hss.calls(), 0, "could not afford to schedule");
-        assertEq(plan.pendingSchedule(), address(0), "no pending schedule");
+        assertTrue(plan.pendingSchedule() == address(0), "no pending schedule");
         assertEq(plan.checksFunded(), 0, "zero checks funded");
     }
 
