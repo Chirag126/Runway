@@ -141,10 +141,28 @@ contract DcaVault {
 
     function execute(address user, uint256 amount) external returns (uint256 out) {
         if (msg.sender != operator) revert NotOperator();
+        uint64 wk = _spend(user, amount);
+        uint256 priceE8 = _price();
+        uint8 dir = _cfg[user].direction;
+        uint256 minOut;
+        if (dir == SELL_HBAR) (out, minOut) = _sellHbar(user, amount, priceE8, _cfg[user].maxSlippageBps);
+        else (out, minOut) = _buyHbar(user, amount, priceE8, _cfg[user].maxSlippageBps);
+        emit Executed(user, dir, amount, out, minOut, priceE8, wk);
+    }
+
+    function _price() internal returns (uint256 priceE8) {
+        bool valid;
+        OracleGuardLib.Reason reason;
+        (valid, reason, priceE8) = oracle.check();
+        if (!valid) revert OracleRejected(reason);
+    }
+
+    /// Caps: active, max per buy, weekly budget (resets each 7-day week). Records the spend.
+    function _spend(address user, uint256 amount) internal returns (uint64 wk) {
         Config storage c = _cfg[user];
         if (!c.active) revert NotActive(user);
         if (amount == 0 || amount > c.maxPerBuy) revert OverMaxPerBuy(amount, c.maxPerBuy);
-        uint64 wk = currentWeek();
+        wk = currentWeek();
         if (c.week != wk) {
             c.week = wk;
             c.spentThisWeek = 0;
@@ -152,36 +170,33 @@ contract DcaVault {
         uint256 would = uint256(c.spentThisWeek) + amount;
         if (would > c.weeklyBudget) revert OverWeeklyBudget(would, c.weeklyBudget);
         c.spentThisWeek = uint64(would);
+    }
 
-        (bool valid, OracleGuardLib.Reason reason, uint256 priceE8) = oracle.check();
-        if (!valid) revert OracleRejected(reason);
+    /// HBAR -> stable, paid to the user. tinybar * e8 / 1e10 = stable6, minus slippage.
+    function _sellHbar(address user, uint256 amount, uint256 priceE8, uint16 slip) internal returns (uint256 out, uint256 minOut) {
+        minOut = (amount * priceE8 * (BPS - slip)) / (1e10 * BPS);
+        int64 rc = _transfer(address(0), user, address(this), amount, true);
+        if (rc != SUCCESS) revert PullFailed(rc);
+        address[] memory path = new address[](2);
+        path[0] = whbar;
+        path[1] = stable;
+        _checkQuote(amount, path, minOut);
+        uint256[] memory a = router.swapExactETHForTokens{value: amount}(minOut, path, user, block.timestamp + 300);
+        out = a[a.length - 1];
+    }
 
-        uint256 minOut;
-        if (c.direction == SELL_HBAR) {
-            // tinybar -> stable6: tinybar * e8 / 1e10, minus slippage
-            minOut = (amount * priceE8 * (BPS - c.maxSlippageBps)) / (1e10 * BPS);
-            int64 rc = _transfer(address(0), user, address(this), amount, true);
-            if (rc != SUCCESS) revert PullFailed(rc);
-            address[] memory path = new address[](2);
-            path[0] = whbar;
-            path[1] = stable;
-            _checkQuote(amount, path, minOut);
-            uint256[] memory a = router.swapExactETHForTokens{value: amount}(minOut, path, user, block.timestamp + 300);
-            out = a[a.length - 1];
-        } else {
-            // stable6 -> tinybar: usd6 * 1e10 / e8, minus slippage
-            minOut = (amount * 1e10 * (BPS - c.maxSlippageBps)) / (priceE8 * BPS);
-            int64 rc = _transfer(stable, user, address(this), amount, true);
-            if (rc != SUCCESS) revert PullFailed(rc);
-            address[] memory path = new address[](2);
-            path[0] = stable;
-            path[1] = whbar;
-            _checkQuote(amount, path, minOut);
-            IERC20Approve(stable).approve(address(router), amount);
-            uint256[] memory a = router.swapExactTokensForETH(amount, minOut, path, user, block.timestamp + 300);
-            out = a[a.length - 1];
-        }
-        emit Executed(user, c.direction, amount, out, minOut, priceE8, wk);
+    /// stable -> HBAR, paid to the user. usd6 * 1e10 / e8 = tinybar, minus slippage.
+    function _buyHbar(address user, uint256 amount, uint256 priceE8, uint16 slip) internal returns (uint256 out, uint256 minOut) {
+        minOut = (amount * 1e10 * (BPS - slip)) / (priceE8 * BPS);
+        int64 rc = _transfer(stable, user, address(this), amount, true);
+        if (rc != SUCCESS) revert PullFailed(rc);
+        address[] memory path = new address[](2);
+        path[0] = stable;
+        path[1] = whbar;
+        _checkQuote(amount, path, minOut);
+        IERC20Approve(stable).approve(address(router), amount);
+        uint256[] memory a = router.swapExactTokensForETH(amount, minOut, path, user, block.timestamp + 300);
+        out = a[a.length - 1];
     }
 
     function _checkQuote(uint256 amount, address[] memory path, uint256 minOut) internal view {
