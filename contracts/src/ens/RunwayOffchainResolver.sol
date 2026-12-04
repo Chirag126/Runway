@@ -32,7 +32,7 @@ contract RunwayOffchainResolver {
         if (owner_ == address(0) || signer_ == address(0) || urls_.length == 0) revert BadConfig();
         owner = owner_;
         signer = signer_;
-        _urls = urls_;
+        _store(urls_);
         emit SignerChanged(address(0), signer_);
         emit UrlsChanged(urls_);
     }
@@ -46,11 +46,17 @@ contract RunwayOffchainResolver {
     }
 
     /// Change the gateway URL templates (board Safe only).
-    function setUrls(string[] calldata next) external {
+    function setUrls(string[] memory next) external {
         if (msg.sender != owner) revert NotOwner();
         if (next.length == 0) revert BadConfig();
-        _urls = next;
+        _store(next);
         emit UrlsChanged(next);
+    }
+
+    /// Element-wise copy: the legacy code generator cannot copy a nested dynamic array straight into storage.
+    function _store(string[] memory next) internal {
+        delete _urls;
+        for (uint256 i = 0; i < next.length; i++) _urls.push(next[i]);
     }
 
     function urls() external view returns (string[] memory) {
