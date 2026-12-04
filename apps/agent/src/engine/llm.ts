@@ -57,3 +57,8 @@ export function anthropicProposer(c: LlmConfig): (context: unknown) => Promise<L
     return p.ok ? { kind: "ok", proposal: p.proposal } : { kind: "malformed", error: p.error };
   };
 }
+
+/** Provider from the key's shape: Google AI Studio keys start with "AIza"; anything else is sent to Anthropic. */
+export function llmProvider(apiKey: string): "gemini" | "anthropic" {
+  return apiKey.startsWith("AIza") ? "gemini" : "anthropic";
+}

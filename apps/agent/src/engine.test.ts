@@ -6,7 +6,8 @@ import { encodeEnvelope, type HcsEnvelope } from "@runway/hedera";
 import { observedBurn, type MirrorTx } from "./engine/burn.js";
 import { decisionKey, GAS_RESERVE_TINYBAR, runCycle, type Proposer, type TreasuryObservation } from "./engine/cycle.js";
 import { baseline, decide, runwayView, validate, type EngineContext, type LlmOutcome, type Proposal } from "./engine/engine.js";
-import { anthropicProposer } from "./engine/llm.js";
+import { geminiProposer } from "./engine/gemini.js";
+import { anthropicProposer, llmProvider } from "./engine/llm.js";
 import { guardPrice, type FeedReading, type GuardConfig, type Pool } from "./engine/price.js";
 import { parseProposal } from "./engine/proposal.js";
 import type { Observation } from "./gating.js";
@@ -359,4 +360,38 @@ test("runCycle: a price crash beyond the guard holds until confirmed (no trading
   assert.equal(d.status, "hold");
   assert.ok(!d.price.ok && d.price.code === "MAX_MOVE");
   assert.deepEqual(d.considered[0]!.codes, ["PRICE_INVALID"]);
+});
+
+test("gemini client: structured-output request; blocked, truncated, HTTP errors and timeouts are handled", async () => {
+  let url = "";
+  let sent: Record<string, unknown> = {};
+  const reply = (status: number, body: unknown) => async (u: string, init: RequestInit) => {
+    url = u;
+    sent = JSON.parse(String(init.body)) as Record<string, unknown>;
+    assert.equal((init.headers as Record<string, string>)["x-goog-api-key"], "AIzaTEST");
+    return new Response(JSON.stringify(body), { status });
+  };
+  const cand = (t: string, finishReason = "STOP") => ({ candidates: [{ finishReason, content: { parts: [{ text: "thinking...", thought: true }, { text: t }] } }] });
+  const good = JSON.stringify({ action: "derisk", amount_usdc: "80", max_slippage_bps: 100, venue: "saucerswap-v1", note: "stress" });
+  const run = (f: Parameters<typeof geminiProposer>[0]["fetchImpl"]) => geminiProposer({ apiKey: "AIzaTEST", fetchImpl: f })({});
+  const ok = await run(reply(200, cand(good)));
+  assert.ok(ok.kind === "ok" && ok.proposal.amountUsd6 === 80_000_000n, "thought parts are ignored");
+  assert.match(url, /\/v1beta\/models\/gemini-3\.5-flash:generateContent$/);
+  assert.ok(!url.includes("AIza"), "the key never goes in the URL");
+  const rf = (sent.generationConfig as { responseFormat: { text: { mimeType: string; schema: { additionalProperties: boolean } } } }).responseFormat.text;
+  assert.equal(rf.mimeType, "application/json");
+  assert.equal(rf.schema.additionalProperties, false);
+  assert.equal((await run(reply(200, cand(good, "MAX_TOKENS")))).kind, "malformed");
+  assert.equal((await run(reply(200, cand(good, "SAFETY")))).kind, "malformed");
+  assert.equal((await run(reply(200, { promptFeedback: { blockReason: "SAFETY" } }))).kind, "malformed");
+  assert.equal((await run(reply(200, cand("{\"action\":\"moon\"}")))).kind, "malformed");
+  assert.equal((await run(reply(200, { candidates: [] }))).kind, "malformed");
+  const e = await run(reply(429, { error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "quota" } }));
+  assert.ok(e.kind === "error" && /429 RESOURCE_EXHAUSTED/.test(e.error));
+  const t = await run(async () => {
+    throw new DOMException("timed out", "TimeoutError");
+  });
+  assert.ok(t.kind === "error" && /TimeoutError/.test(t.error));
+  assert.equal(llmProvider("AIzaSyExample"), "gemini");
+  assert.equal(llmProvider("sk-ant-example"), "anthropic");
 });

@@ -25,7 +25,7 @@ services:
       # Optional. Without it ENS reads use the public Sepolia RPC from packages/config.
       - key: SEPOLIA_RPC_URL
         sync: false
-      # Optional. Anthropic API key for decision proposals; without it the deterministic baseline decides.
+      # Optional. LLM key (Google AI Studio / Gemini, or Anthropic); without it the deterministic baseline decides.
       - key: LLM_API_KEY
         sync: false
       # Public Reown (WalletConnect) project id; read at request time, no rebuild needed after setting it.

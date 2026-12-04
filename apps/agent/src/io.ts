@@ -14,7 +14,8 @@ import { hedera, hederaTestnet, mainnet, sepolia } from "viem/chains";
 import type { MirrorTx } from "./engine/burn.js";
 import { BURN_WINDOW_SEC } from "./engine/burn.js";
 import type { TreasuryObservation } from "./engine/cycle.js";
-import { anthropicProposer, DEFAULT_LLM_MODEL } from "./engine/llm.js";
+import { DEFAULT_GEMINI_MODEL, geminiProposer } from "./engine/gemini.js";
+import { anthropicProposer, DEFAULT_LLM_MODEL, llmProvider } from "./engine/llm.js";
 import type { FeedReading } from "./engine/price.js";
 import type { LoggedMessage } from "./state.js";
 import type { Ports } from "./tick.js";
@@ -44,7 +45,7 @@ export interface AgentRuntime {
   ports: Ports;
   mode: "active" | "read-only";
   ensName: string;
-  /** "anthropic:<model>" or "off" */
+  /** "gemini:<model>", "anthropic:<model>" or "off" */
   llm: string;
   network: "testnet" | "mainnet";
   deployment: Deployment;
@@ -118,7 +119,14 @@ export function createRuntime(log: (s: string) => void): AgentRuntime {
     return { txs, complete: path === null };
   }
 
-  const propose = env.LLM_API_KEY ? anthropicProposer({ apiKey: env.LLM_API_KEY, model: env.LLM_MODEL ?? DEFAULT_LLM_MODEL }) : null;
+  // LLM_API_KEY: a Google AI Studio key (AIza...) uses Gemini, anything else Anthropic. LLM_MODEL overrides the default.
+  const provider = env.LLM_API_KEY ? llmProvider(env.LLM_API_KEY) : null;
+  const llmModel = env.LLM_MODEL ?? (provider === "gemini" ? DEFAULT_GEMINI_MODEL : DEFAULT_LLM_MODEL);
+  const propose = !env.LLM_API_KEY
+    ? null
+    : provider === "gemini"
+      ? geminiProposer({ apiKey: env.LLM_API_KEY, model: llmModel })
+      : anthropicProposer({ apiKey: env.LLM_API_KEY, model: llmModel });
   const treasuryId = deployment.treasury?.id ?? null;
 
   const ports: Ports = {
@@ -255,7 +263,7 @@ export function createRuntime(log: (s: string) => void): AgentRuntime {
     ports,
     mode: account ? "active" : "read-only",
     ensName,
-    llm: propose ? `anthropic:${env.LLM_MODEL ?? DEFAULT_LLM_MODEL}` : "off",
+    llm: provider ? `${provider}:${llmModel}` : "off",
     network: cfg.network,
     deployment,
     close: () => sdk?.close(),

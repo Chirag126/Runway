@@ -66,8 +66,8 @@ export const ENV_SCHEMAS = {
   NEXT_PUBLIC_MAINNET_RPC_URL: url,
   NEXT_PUBLIC_REOWN_PROJECT_ID: nonEmpty,
   LLM_API_KEY: nonEmpty,
-  /** Anthropic model id for decision proposals (default in apps/agent/src/engine/llm.ts). */
-  LLM_MODEL: z.string().regex(/^[a-z0-9.-]+$/, "expected a model id like claude-haiku-5-5"),
+  /** Model id for decision proposals (defaults: gemini-3.5-flash for AI Studio keys, else claude-haiku-5-5). */
+  LLM_MODEL: z.string().regex(/^[a-z0-9.-]+$/, "expected a model id like gemini-3.5-flash"),
   COINGECKO_API_KEY: nonEmpty,
   // Optional overrides of public constants (see networks.ts).
   HBAR_USD_FEED_ADDRESS: evmAddress,
