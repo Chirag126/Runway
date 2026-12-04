@@ -105,10 +105,10 @@ export const ROLES = {
     required: ["AGENT_ID", "AGENT_PRIVATE_KEY", "ENS_NAME", "ENS_RPC", "LLM_API_KEY", "COINGECKO_API_KEY"],
     optional: [...OVERRIDES],
   },
-  /** runway-web on Render (includes the CCIP-Read gateway route): only the gateway signer key. */
+  /** runway-web on Render (includes the CCIP-Read gateway route): only the gateway signer key (required from Phase 18). */
   web: {
-    required: ["ENS_NAME", "ENS_RPC", "NEXT_PUBLIC_ENS_RPC", "NEXT_PUBLIC_REOWN_PROJECT_ID", "GATEWAY_SIGNER_PRIVATE_KEY"],
-    optional: [...OVERRIDES],
+    required: ["ENS_NAME"],
+    optional: ["ENS_RPC", "NEXT_PUBLIC_ENS_RPC", "NEXT_PUBLIC_REOWN_PROJECT_ID", "GATEWAY_SIGNER_PRIVATE_KEY", ...OVERRIDES],
   },
   /** runway-example-seller: only the seller key. */
   seller: {

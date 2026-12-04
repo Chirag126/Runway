@@ -28,3 +28,6 @@ contracts/broadcast/
 Thumbs.db
 .vscode/*
 !.vscode/extensions.json
+
+# next.js generated
+next-env.d.ts

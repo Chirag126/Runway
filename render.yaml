@@ -1,0 +1,33 @@
+# Render Blueprint for Runway (free tier only). Secrets are never in this file: entries with `sync: false`
+# are set in the Render dashboard (Environment tab) and stay there.
+#   runway-web    Next.js app; the CCIP-Read gateway is a route handler of this service (Phase 18).
+#   runway-agent  stateless agent with /health, kept awake by an external pinger (Phase 12).
+services:
+  - type: web
+    name: runway-web
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: corepack enable && pnpm install --no-frozen-lockfile && pnpm --filter "@runway/web..." build
+    startCommand: pnpm --filter @runway/web start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NETWORK
+        value: testnet
+      - key: ENS_NAME
+        value: runwayagent.eth
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      # Optional. Without it ENS reads use the public Sepolia RPC from packages/config.
+      - key: SEPOLIA_RPC_URL
+        sync: false
+      # Public Reown (WalletConnect) project id; read at request time, no rebuild needed after setting it.
+      - key: NEXT_PUBLIC_REOWN_PROJECT_ID
+        sync: false
+      # Phase 18 (CCIP-Read gateway). The only private key runway-web ever gets.
+      - key: GATEWAY_SIGNER_PRIVATE_KEY
+        sync: false
