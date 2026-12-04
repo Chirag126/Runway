@@ -209,7 +209,7 @@ function NameCard({ cfg, me, evm, tx, onDone }: { cfg: Cfg; me: Record<string, u
             onClick={async () => {
               setSteps([{ label: `claim ${label}.${cfg.usersName} on ${cfg.ensChainName}`, state: "run" }]);
               try {
-                const r = await tx(cfg.ensChainId, { to: cfg.runwayUsers as Address, data: encodeFunctionData({ abi: ABI.users, functionName: "claim", args: [label] }), gas: 400_000n });
+                const r = await tx(cfg.ensChainId, { to: cfg.runwayUsers as Address, data: encodeFunctionData({ abi: ABI.users, functionName: "claim", args: [label] }), gas: 1_200_000n }); // ~722k used on Sepolia (registry mint + label store)
                 setSteps([{ label: `claimed ${label}.${cfg.usersName}`, state: "ok", href: `https://${cfg.ensChainName === "mainnet" ? "" : `${cfg.ensChainName}.`}etherscan.io/tx/${r.hash}` }]);
                 onDone();
               } catch (e) {
@@ -276,7 +276,7 @@ function Protect({ cfg, me, evm, tx, onDone }: { cfg: Cfg; me: Record<string, un
       if (!plan) throw new Error("no contract address in the receipt");
       set(i++, { state: "ok", note: short(plan), href: hs("contract", plan) });
       set(i, { state: "run" });
-      await tx(cfg.hederaChainId, { to: cfg.planFactory as Address, data: encodeFunctionData({ abi: ABI.factory, functionName: "register", args: [plan] }), gas: 400_000n });
+      await tx(cfg.hederaChainId, { to: cfg.planFactory as Address, data: encodeFunctionData({ abi: ABI.factory, functionName: "register", args: [plan] }), gas: 800_000n });
       set(i++, { state: "ok" });
       set(i, { state: "run" });
       await tx(cfg.hederaChainId, { to: plan, value: BigInt(Math.round(gasHbar * 1e8)) * WEIBAR, gas: 100_000n });
@@ -294,8 +294,8 @@ function Protect({ cfg, me, evm, tx, onDone }: { cfg: Cfg; me: Record<string, un
       set(i++, { state: "ok" });
       if (m?.name && cfg.runwayUsers) {
         set(i, { state: "run" });
-        await tx(cfg.ensChainId, { to: cfg.runwayUsers as Address, data: encodeFunctionData({ abi: ABI.users, functionName: "setText", args: [m.name.node, "runway.plan-hash", d.planHash] }), gas: 200_000n });
-        await tx(cfg.ensChainId, { to: cfg.runwayUsers as Address, data: encodeFunctionData({ abi: ABI.users, functionName: "setText", args: [m.name.node, "runway.plan", plan] }), gas: 200_000n });
+        await tx(cfg.ensChainId, { to: cfg.runwayUsers as Address, data: encodeFunctionData({ abi: ABI.users, functionName: "setText", args: [m.name.node, "runway.plan-hash", d.planHash] }), gas: 400_000n });
+        await tx(cfg.ensChainId, { to: cfg.runwayUsers as Address, data: encodeFunctionData({ abi: ABI.users, functionName: "setText", args: [m.name.node, "runway.plan", plan] }), gas: 400_000n });
         set(i++, { state: "ok" });
       }
       onDone();
