@@ -1,7 +1,7 @@
 // Real ports for the agent: Hedera mirror + JSON-RPC relay (plan contract), HCS via the SDK, ENS on Sepolia.
 // Only the agent key is used (never a board key). Without AGENT_PRIVATE_KEY every write port is disabled.
 import { ContractExecuteTransaction, ContractId, Hbar, AccountId, ScheduleCreateTransaction, Timestamp, TopicId, TopicMessageSubmitTransaction, type Client } from "@hiero-ledger/sdk";
-import { hederaIdToEvmAddress, loadConfig, loadDeployment, type Deployment } from "@runway/config";
+import { hederaIdToEvmAddress, loadConfig, loadDeployment, stableToken, type Deployment } from "@runway/config";
 import { dnsEncode } from "@runway/core";
 import { jsonRpcEthCall, v1GetPair, v1GetReserves, type Hex as DexHex } from "@runway/dex";
 import { HEDERA_CHAIN_ID } from "@runway/ens";
@@ -111,7 +111,8 @@ export function createRuntime(log: (s: string) => void): AgentRuntime {
   // ---- decision engine inputs (all read-only and free: mirror REST + relay eth_call)
   const ethCall = jsonRpcEthCall(net.hedera.jsonRpcUrl);
   const A = (id: string) => hederaIdToEvmAddress(id) as DexHex;
-  const usdcId = net.tokens.usdc.id;
+  // USDC, or on testnet the recorded stand-in (rtUSD) when no testnet USDC was available (see stableToken).
+  const usdcId = stableToken(cfg, deployment).id;
 
   async function readFeed(): Promise<FeedReading | null> {
     const feed = net.oracle.hbarUsdFeed as Address | null;

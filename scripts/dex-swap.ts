@@ -1,7 +1,7 @@
 // Phase 5 manual swap: HBAR -> USDC on SaucerSwap V1 through the guarded builder. The OUTPUT GOES
 // TO THE TREASURY; minOut comes from the oracle minus max slippage; the operator pays the HBAR.
 //   pnpm dex:swap --hbar 1 --slippage-bps 300
-import { ConfigError, hederaIdToEvmAddress, loadConfig, loadDeployment } from "@runway/config";
+import { ConfigError, hederaIdToEvmAddress, loadConfig, loadDeployment, stableToken } from "@runway/config";
 import { MirrorClient } from "@runway/hedera";
 import { hashscanUrl } from "@runway/hedera/sdk";
 import { jsonRpcEthCall, SaucerSwapAdapter, type Hex } from "@runway/dex";
@@ -31,7 +31,8 @@ async function main(): Promise<number> {
   const mirror = new MirrorClient(net.hedera.mirrorUrl);
   const call = jsonRpcEthCall(net.hedera.jsonRpcUrl);
   const A = (id: string) => hederaIdToEvmAddress(id) as Hex;
-  const usdc = A(net.tokens.usdc.id);
+  const stableId = stableToken(cfg, d).id;
+  const usdc = A(stableId);
   const treasury = A(d.treasury.id); // treasury is a key-list account: long-zero address
   const adapter = new SaucerSwapAdapter({
     call,
@@ -57,7 +58,7 @@ async function main(): Promise<number> {
   console.log(`\nSwap ${Number(amountIn) / 1e8} HBAR -> USDC to treasury ${d.treasury.id}`);
   console.log(`  oracle ${fmtUsd(o.priceE8)}; pool quote ${(Number(q.amountOut) / 1e6).toFixed(6)} USDC; minOut (oracle - ${slippage} bps) ${(Number(swap.minOut) / 1e6).toFixed(6)} USDC`);
 
-  const before = await mirror.isTokenAssociated(d.treasury.id, net.tokens.usdc.id);
+  const before = await mirror.isTokenAssociated(d.treasury.id, stableId);
   if (!before.associated) throw new Error("treasury is not associated with USDC");
   const { wallet, pub } = await operatorEvm({ network: cfg.network, rpcUrl: net.hedera.jsonRpcUrl, operatorId: env.OPERATOR_ID!, operatorKey: env.OPERATOR_PRIVATE_KEY!, mirror });
   const hash = await wallet.sendTransaction({ to: swap.to, data: swap.data, value: swap.valueTinybar * WEIBAR_PER_TINYBAR, gas: 2_000_000n });
@@ -68,7 +69,7 @@ async function main(): Promise<number> {
   let after = before;
   for (let i = 0; i < 15 && after.balance === before.balance; i++) {
     await sleep(3000);
-    after = await mirror.isTokenAssociated(d.treasury.id, net.tokens.usdc.id);
+    after = await mirror.isTokenAssociated(d.treasury.id, stableId);
   }
   const received = after.balance - before.balance;
   const pass = received >= swap.minOut;

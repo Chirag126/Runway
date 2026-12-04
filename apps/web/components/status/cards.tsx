@@ -28,7 +28,7 @@ export async function TreasuryCard() {
   return (
     <StatusCard title="Treasury (Hedera)" badge={<Badge variant="outline">{t.keyDescription}</Badge>}>
       <p className="text-lg font-semibold">{fmtHbar(t.hbarTinybar)}</p>
-      <Row label="USDC">{t.usdcAssociated ? fmtUsd6(t.usdc6) : "not associated"}</Row>
+      <Row label={t.stableLabel}>{t.usdcAssociated ? fmtUsd6(t.usdc6) : "not associated"}</Row>
       <Row label="Account">{t.id}</Row>
     </StatusCard>
   );

@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createPublicClient, http, type Address } from "viem";
 import { mainnet, sepolia } from "viem/chains";
-import { hederaIdToEvmAddress, loadDeployment, TOPIC_NAMES, type RunwayConfig } from "@runway/config";
+import { hederaIdToEvmAddress, loadDeployment, stableToken, TOPIC_NAMES, type RunwayConfig } from "@runway/config";
 import { checkTreasury, MirrorClient } from "@runway/hedera";
 import {
   decodeLatestRoundData,
@@ -187,7 +187,14 @@ export async function checkSaucerSwap(cfg: Cfg, out: CheckResult[]) {
 
   // Pools for WHBAR/USDC. Missing pools are expected on testnet: we seed our own (Phase 5).
   const whbar = hederaIdToEvmAddress(s.whbarToken);
-  const usdc = hederaIdToEvmAddress(cfg.constants.tokens.usdc.id);
+  const stableId = (() => {
+    try {
+      return stableToken(cfg, loadDeployment(cfg.network)).id;
+    } catch {
+      return cfg.constants.tokens.usdc.id;
+    }
+  })();
+  const usdc = hederaIdToEvmAddress(stableId);
   const seed = "seed our own HBAR/USDC pool at the oracle price (Phase 5, disclosed)";
   await guard(
     out,
@@ -197,7 +204,7 @@ export async function checkSaucerSwap(cfg: Cfg, out: CheckResult[]) {
       const data = "0xe6a43905" + encodeAddress(whbar) + encodeAddress(usdc); // getPair(address,address)
       const pair = wordToAddress(words(await ethCall(rpcUrl, factory, data))[0]!);
       return /^0x0{40}$/.test(pair)
-        ? { status: "warn", detail: `no V1 pair for ${cfg.constants.tokens.usdc.id}` }
+        ? { status: "warn", detail: `no V1 pair for ${stableId}` }
         : { status: "pass", detail: `pair ${pair}` };
     },
     "warn",
@@ -447,7 +454,7 @@ export async function checkDeployment(cfg: Cfg, out: CheckResult[]) {
       treasuryId: d.treasury!.id,
       threshold: d.treasury!.threshold,
       boardIds,
-      usdcTokenId: cfg.constants.tokens.usdc.id,
+      usdcTokenId: stableToken(cfg, d).id,
       agentId: e.AGENT_ID!,
       topics: Object.fromEntries(TOPIC_NAMES.map((n) => [n, d.topics?.[n]?.id])),
     });

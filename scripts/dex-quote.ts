@@ -2,7 +2,7 @@
 // constant-product maths on the pool's reserves (SaucerSwapAdapter throws otherwise), and the
 // result is compared with the oracle. Also prints a depth-based split plan for a large order.
 //   pnpm dex:quote
-import { ConfigError, hederaIdToEvmAddress, loadConfig } from "@runway/config";
+import { ConfigError, hederaIdToEvmAddress, loadConfig, loadDeployment, stableToken } from "@runway/config";
 import { jsonRpcEthCall, oracleMinOut, planSplit, SaucerSwapAdapter, type Hex } from "@runway/dex";
 import { loadRepoEnv } from "./lib/env.js";
 import { fmtUsd, readHbarUsd } from "./lib/oracle.js";
@@ -22,7 +22,7 @@ async function main(): Promise<number> {
   const net = cfg.constants;
   const call = jsonRpcEthCall(net.hedera.jsonRpcUrl);
   const A = (id: string) => hederaIdToEvmAddress(id) as Hex;
-  const usdc = A(net.tokens.usdc.id);
+  const usdc = A(stableToken(cfg, loadDeployment(cfg.network)).id);
   const adapter = new SaucerSwapAdapter({
     call,
     whbar: A(net.saucerswap.whbarToken),

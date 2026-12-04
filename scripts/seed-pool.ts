@@ -3,10 +3,16 @@
 // on testnet nobody arbitrages this pool, so its price only moves with our own swaps.
 //   pnpm dex:seed --dry-run           show fee, amounts, balances; send nothing
 //   pnpm dex:seed --usdc 10           seed with 10 USDC + the matching HBAR (default 10)
+//   pnpm dex:seed --stable usdc|test  force real USDC or Runway Test USD (default: auto)
+// Auto stable switch (testnet only): if there is no real USDC pool and the operator holds less testnet USDC than
+// the seed amount (Circle faucet down), the script creates "Runway Test USD" (rtUSD, 6 decimals), has the board
+// associate the treasury with it, records deployments.stable, and seeds WHBAR/rtUSD instead. Disclosed.
 // Idempotent: if the pair exists it reports reserves and the price gap to the oracle.
-import { ConfigError, hederaIdToEvmAddress, loadConfig, loadDeployment, saveDeployment } from "@runway/config";
+import { ConfigError, hederaIdToEvmAddress, loadConfig, loadDeployment, saveDeployment, stableToken } from "@runway/config";
 import { MirrorClient } from "@runway/hedera";
-import { hashscanUrl } from "@runway/hedera/sdk";
+import { createClient, hashscanUrl, parseEcdsaPrivateKey } from "@runway/hedera/sdk";
+import { boardSigners } from "./lib/board.js";
+import { ensureTestUsd } from "./lib/stable.js";
 import { decodeWords, encodeCall, jsonRpcEthCall, SELECTORS, tinycentsToTinybar, v1GetPair, v1GetReserves, v1HbarPriceE8, v1PairCreateFeeTinycents, type Hex } from "@runway/dex";
 import { operatorEvm, WEIBAR_PER_TINYBAR } from "./lib/evm.js";
 import { loadRepoEnv, parseArgs } from "./lib/env.js";
@@ -34,7 +40,6 @@ async function main(): Promise<number> {
   const mirror = new MirrorClient(net.hedera.mirrorUrl);
   const call = jsonRpcEthCall(net.hedera.jsonRpcUrl);
   const whbar = hederaIdToEvmAddress(net.saucerswap.whbarToken) as Hex;
-  const usdcAddr = hederaIdToEvmAddress(net.tokens.usdc.id) as Hex;
   const factory = hederaIdToEvmAddress(net.saucerswap.v1Factory) as Hex;
   const router = hederaIdToEvmAddress(net.saucerswap.v1Router) as Hex;
   const hs = (k: "contract" | "transaction" | "account" | "token", id: string) => hashscanUrl(net.hedera.hashscanUrl, k, id);
@@ -44,6 +49,46 @@ async function main(): Promise<number> {
   const o = await readHbarUsd(call, net.oracle.hbarUsdFeed as Hex);
   console.log(`\nOracle HBAR/USD ${fmtUsd(o.priceE8)} (updated ${o.ageSec}s ago)`);
   if (o.ageSec > net.oracle.maxAgeSec) throw new Error(`oracle is stale (${o.ageSec}s > ${net.oracle.maxAgeSec}s); refusing to seed at an old price`);
+
+  // ---- which stablecoin: real USDC, or (testnet, no USDC available) Runway Test USD ----
+  const usd6 = BigInt(Math.round(Number(args.usdc ?? 10) * 1e6));
+  let dep = loadDeployment(cfg.network);
+  let stable = stableToken(cfg, dep);
+  const forced = typeof args.stable === "string" ? args.stable : null;
+  if (cfg.network === "testnet" && !env.USDC_TOKEN_ID && stable.kind === "usdc" && forced !== "usdc") {
+    const realPair = await v1GetPair(call, factory, whbar, hederaIdToEvmAddress(stable.id) as Hex);
+    const opReal = await mirror.isTokenAssociated(env.OPERATOR_ID!, stable.id);
+    const short = opReal.balance < usd6;
+    if (forced === "test" || (!realPair && short)) {
+      const reason = forced === "test" ? "forced with --stable test" : `operator holds ${usdc(opReal.balance)} of testnet USDC ${stable.id}, needs ${usdc(usd6)}; no WHBAR/USDC pool exists`;
+      console.log(`\nStable switch: ${reason}`);
+      console.log("  -> using Runway Test USD (rtUSD), a testnet-only stand-in for USDC (disclosed); mainnet always uses USDC");
+      if (dryRun) {
+        console.log("[dry-run] would create rtUSD (if missing), associate the treasury (board-signed) and seed WHBAR/rtUSD; nothing sent.");
+        return 0;
+      }
+      const client = createClient(cfg.network, env.OPERATOR_ID!, parseEcdsaPrivateKey(env.OPERATOR_PRIVATE_KEY!));
+      try {
+        dep = await ensureTestUsd({
+          client,
+          d: dep,
+          operatorId: env.OPERATOR_ID!,
+          operatorKey: parseEcdsaPrivateKey(env.OPERATOR_PRIVATE_KEY!),
+          boardSigners: boardSigners(env, dep.treasury?.threshold ?? 2),
+          mirror,
+          reason,
+        });
+      } finally {
+        client.close();
+      }
+      stable = stableToken(cfg, dep);
+    }
+  }
+  console.log(`Stablecoin: ${stable.label} ${stable.id}`);
+  const usdcAddr = hederaIdToEvmAddress(stable.id) as Hex;
+  if (dep.pools?.whbarUsdcV1?.tokenId && dep.pools.whbarUsdcV1.tokenId !== stable.id) {
+    throw new Error(`deployments already record a pool for ${dep.pools.whbarUsdcV1.tokenId}, not ${stable.id}; remove pools.whbarUsdcV1 deliberately before reseeding`);
+  }
 
   // ---- already seeded? ----
   const existing = await v1GetPair(call, factory, whbar, usdcAddr);
@@ -55,14 +100,13 @@ async function main(): Promise<number> {
     console.log(`  reserves ${hbar(r.reserveIn)} / ${usdc(r.reserveOut)} -> pool price ${fmtUsd(poolPrice)} (${gapBps} bps vs oracle)`);
     const d = loadDeployment(cfg.network);
     if (!d.pools?.whbarUsdcV1 && !dryRun) {
-      saveDeployment({ ...d, pools: { ...d.pools, whbarUsdcV1: { pair: existing, tx: null, at: new Date().toISOString(), seededAtPriceE8: null } } });
+      saveDeployment({ ...d, pools: { ...d.pools, whbarUsdcV1: { pair: existing, tx: null, at: new Date().toISOString(), seededAtPriceE8: null, tokenId: stable.id } } });
       console.log(`  recorded in packages/config/deployments/${cfg.network}.json`);
     }
     return 0;
   }
 
   // ---- amounts and fee ----
-  const usd6 = BigInt(Math.round(Number(args.usdc ?? 10) * 1e6));
   const tinybar = (usd6 * 10_000_000_000n) / o.priceE8; // usd6 -> tinybar at the oracle price
   const feeTinycents = await v1PairCreateFeeTinycents(call, factory);
   const rate = await mirror.get<{ current_rate: { cent_equivalent: number; hbar_equivalent: number } }>("/api/v1/network/exchangerate");
@@ -79,12 +123,16 @@ async function main(): Promise<number> {
     network: cfg.network, rpcUrl: net.hedera.jsonRpcUrl, operatorId: env.OPERATOR_ID!, operatorKey: env.OPERATOR_PRIVATE_KEY!, mirror,
   });
   const opHbar = BigInt(mirrorAccount?.balance?.balance ?? 0);
-  const opUsdc = await mirror.isTokenAssociated(env.OPERATOR_ID!, net.tokens.usdc.id);
-  console.log(`Operator ${env.OPERATOR_ID}: ${hbar(opHbar)}, ${opUsdc.associated ? usdc(opUsdc.balance) : "USDC not associated"}`);
+  const opUsdc = await mirror.isTokenAssociated(env.OPERATOR_ID!, stable.id);
+  console.log(`Operator ${env.OPERATOR_ID}: ${hbar(opHbar)}, ${opUsdc.associated ? `${usdc(opUsdc.balance)} (${stable.label})` : `${stable.label} not associated`}`);
   const problems: string[] = [];
   if (opHbar < tinybar + feeTinybar + feeBuffer + 1_000_000_000n) problems.push(`needs ${hbar(tinybar + feeTinybar + feeBuffer + 1_000_000_000n)} incl. gas`);
   if (opUsdc.balance < usd6) {
-    problems.push(`needs ${usdc(usd6)} of ${net.tokens.usdc.id}: get testnet USDC from https://faucet.circle.com (network: Hedera Testnet) to ${env.OPERATOR_ID} (${account.address})`);
+    problems.push(
+      stable.kind === "usdc"
+        ? `needs ${usdc(usd6)} of ${stable.id}: get testnet USDC from https://faucet.circle.com (network: Hedera Testnet) to ${env.OPERATOR_ID} (${account.address})`
+        : `needs ${usdc(usd6)} of ${stable.id} (rtUSD): the operator is its token treasury; check its balance on HashScan`,
+    );
   }
   if (mirrorAccount && mirrorAccount.max_automatic_token_associations !== -1) {
     problems.push(`operator max_automatic_token_associations is ${mirrorAccount.max_automatic_token_associations}; the LP token needs a free slot (set it to -1 in HashPack/portal, or add one)`);
@@ -132,7 +180,7 @@ async function main(): Promise<number> {
   const pairId = await mirror.get<{ contract_id: string }>(`/api/v1/contracts/${pair}`);
   if (pairId) console.log(`  ${hs("contract", pairId.contract_id)}`);
   const d = loadDeployment(cfg.network);
-  saveDeployment({ ...d, pools: { ...d.pools, whbarUsdcV1: { pair, tx: hash, at: new Date().toISOString(), seededAtPriceE8: o.priceE8.toString() } } });
+  saveDeployment({ ...d, pools: { ...d.pools, whbarUsdcV1: { pair, tx: hash, at: new Date().toISOString(), seededAtPriceE8: o.priceE8.toString(), tokenId: stable.id } } });
   console.log(`  saved to packages/config/deployments/${cfg.network}.json (commit it)`);
   return 0;
 }

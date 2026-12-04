@@ -13,7 +13,7 @@ import {
   type PrivateKey,
   type PublicKey,
 } from "@hiero-ledger/sdk";
-import { ConfigError, loadConfig, loadDeployment, saveDeployment, TOPIC_NAMES, type Deployment } from "@runway/config";
+import { ConfigError, loadConfig, loadDeployment, saveDeployment, stableToken, TOPIC_NAMES, type Deployment } from "@runway/config";
 import { checkTreasury, isThresholdOf, MirrorClient, type TreasuryExpectation } from "@runway/hedera";
 import { createClient, ecdsaPublicKeyFromNode, executeOk, hashscanUrl, parseEcdsaPrivateKey, thresholdKey } from "@runway/hedera/sdk";
 import { loadRepoEnv, parseArgs } from "./lib/env.js";
@@ -181,7 +181,7 @@ async function main(): Promise<number> {
     treasuryId: d.treasury.id,
     threshold,
     boardIds,
-    usdcTokenId: net.tokens.usdc.id,
+    usdcTokenId: stableToken(cfg, d).id,
     agentId: env.AGENT_ID!,
     topics: Object.fromEntries(TOPIC_NAMES.map((n) => [n, d.topics?.[n]?.id])),
   };

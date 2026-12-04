@@ -8,7 +8,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { AccountAllowanceApproveTransaction, AccountId, Hbar } from "@hiero-ledger/sdk";
-import { ConfigError, hederaIdToEvmAddress, loadConfig, loadDeployment, saveDeployment, type Deployment } from "@runway/config";
+import { ConfigError, hederaIdToEvmAddress, loadConfig, loadDeployment, saveDeployment, stableToken, type Deployment } from "@runway/config";
 import { MirrorClient } from "@runway/hedera";
 import { createClient, executeOk, hashscanUrl, parseEcdsaPrivateKey } from "@runway/hedera/sdk";
 import { decodeEventLog, type Abi, type Address, type Hex } from "viem";
@@ -51,7 +51,8 @@ async function main(): Promise<number> {
   const A = (id: string) => hederaIdToEvmAddress(id) as Address;
   const treasury = A(T.id);
   const whbar = A(net.saucerswap.whbarToken);
-  const usdc = A(net.tokens.usdc.id);
+  const stable = stableToken(cfg, d);
+  const usdc = A(stable.id);
   const router = A(net.saucerswap.v1Router);
   const maxSlippageBps = Number(args["max-slippage-bps"] ?? 100);
   const maxPerSwap = BigInt(Math.round(Number(args["max-per-swap-hbar"] ?? 50) * 1e8));
@@ -83,7 +84,21 @@ async function main(): Promise<number> {
     return { hash, receipt: r };
   }
 
-  console.log(`\nRunway guards — ${cfg.network}`);
+  console.log(`\nRunway guards — ${cfg.network}; stablecoin ${stable.label} ${stable.id}`);
+  // Guards bake the stablecoin into immutables: if the stable switched (e.g. to rtUSD on testnet), redeploy them.
+  // OracleGuard goes with SwapGuard (its consumer is set once). The old allowance to the old SwapGuard stays
+  // on the treasury until the board revokes it; the old contracts can no longer be reached by the agent.
+  const tokenOf = async (address: string, abi: Abi) => ((await op.pub.readContract({ address: address as Address, abi, functionName: "usdc" })) as Address).toLowerCase();
+  if (d.guards?.swapGuard && (await tokenOf(d.guards.swapGuard.address, artifact("SwapGuard").abi)) !== usdc.toLowerCase()) {
+    console.log(`  SwapGuard ${d.guards.swapGuard.id} targets another stablecoin: redeploying OracleGuard + SwapGuard for ${stable.id}`);
+    const { oracleGuard: _o, swapGuard: _s, allowance: _a, ...rest } = d.guards;
+    d = { ...d, guards: rest };
+  }
+  if (d.guards?.boardSwap && (await tokenOf(d.guards.boardSwap.address, artifact("BoardSwap").abi)) !== usdc.toLowerCase()) {
+    console.log(`  BoardSwap ${d.guards.boardSwap.id} targets another stablecoin: redeploying it for ${stable.id}`);
+    const { boardSwap: _b, ...rest } = d.guards;
+    d = { ...d, guards: rest };
+  }
   // ---- 1. OracleGuard ----
   const o = net.oracle;
   if (!d.guards?.oracleGuard) {
@@ -108,7 +123,9 @@ async function main(): Promise<number> {
     await send(op, oracleAddr, oracleArt.abi, "setConsumer", [swapAddr], "setConsumer");
     console.log("  OracleGuard consumer -> SwapGuard");
   }
-  const pool = d.pools?.whbarUsdcV1?.pair as Address | undefined;
+  const poolRec = d.pools?.whbarUsdcV1;
+  if (poolRec?.tokenId && poolRec.tokenId !== stable.id) throw new Error(`the recorded pool is for ${poolRec.tokenId}, not the stablecoin ${stable.id}`);
+  const pool = poolRec?.pair as Address | undefined;
   const cfgNow = (await op.pub.readContract({ address: oracleAddr, abi: oracleArt.abi, functionName: "config" })) as { pair: Address };
   if (pool && /^0x0{40}$/i.test(cfgNow.pair)) {
     await send(op, oracleAddr, oracleArt.abi, "setPair", [pool], "setPair");

@@ -2,6 +2,27 @@
 
 Short, dated notes on decisions made while building. Newest first.
 
+## Phase 14 — stable switch: Runway Test USD on testnet (2026-12-04)
+
+- **Why:** the Circle faucet was down and the operator held no testnet USDC, so no WHBAR/USDC pool could be seeded
+  and the Phase 14 swaps could not run.
+- **Auto switch (testnet only):** `pnpm dex:seed` switches when there is no real WHBAR/USDC pool and the operator
+  holds less testnet USDC than the seed amount. It then:
+  - creates **Runway Test USD (rtUSD)** once: HTS, 6 decimals, 1,000,000 held by the operator, which keeps the
+    supply key; the memo says it is a testnet stand-in and not money;
+  - has the board associate the treasury with it (the treasury has no automatic association slots);
+  - records `deployments.stable = runway-test-usd`, and seeds WHBAR/rtUSD.
+  `--stable usdc|test` forces either way.
+- **One resolver:** `stableToken(cfg, deployment)` in `@runway/config`: `USDC_TOKEN_ID` override > recorded testnet
+  stand-in > network USDC. Mainnet throws if the stand-in is recorded. Every component reads it: agent holdings and
+  burn, guards, BoardSwap, plan deploys, quote/swap scripts, verify, and the web card (labelled "rtUSD (testnet
+  stand-in for USDC)").
+- **Guards follow the token:** `pnpm guards:deploy` reads `usdc()` from the deployed SwapGuard and BoardSwap. If it
+  is not the stablecoin, it redeploys OracleGuard + SwapGuard (and BoardSwap) and re-grants the allowance. The old
+  allowance on the old SwapGuard stays until the board revokes it.
+- **Unchanged:** the ENS `payment-preference` record (x402, Phase 15) still names real USDC. RunwayPlan v2 was
+  deployed with real USDC; plans deployed from now on use the resolved stablecoin.
+
 ## Phase 14 — execution paths (2026-12-04)
 
 Each validated decision is routed by size and executed at most once. Code: `apps/agent/src/exec.ts`,

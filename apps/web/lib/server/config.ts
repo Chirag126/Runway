@@ -2,7 +2,7 @@ import "server-only";
 // runway-web server config. Reads only public values; no private keys are needed to render.
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { deploymentSchema, loadConfig, NETWORKS, type Deployment, type NetworkName } from "@runway/config";
+import { deploymentSchema, loadConfig, NETWORKS, stableToken, type Deployment, type NetworkName, type StableToken } from "@runway/config";
 
 export interface WebConfig {
   network: NetworkName;
@@ -12,6 +12,8 @@ export interface WebConfig {
   reownProjectId: string | null;
   constants: (typeof NETWORKS)[NetworkName];
   deployment: Deployment | null;
+  /** USDC, or on testnet the recorded stand-in (rtUSD) when no testnet USDC was available. */
+  stable: StableToken;
   /** Why the deployments file could not be read (shown in empty states). */
   deploymentError: string | null;
 }
@@ -52,6 +54,7 @@ export function webConfig(): WebConfig {
     reownProjectId: e.NEXT_PUBLIC_REOWN_PROJECT_ID ?? null,
     constants: cfg.constants,
     deployment,
+    stable: stableToken(cfg, deployment),
     deploymentError,
   };
   return memo;
