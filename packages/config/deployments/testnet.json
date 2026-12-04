@@ -16,25 +16,54 @@
     "tx": "0.0.11044318@1796327710.641264000",
     "at": "2026-12-03T19:55:19.091Z"
   },
+  "testUsd": {
+    "tokenId": "0.0.11728533",
+    "symbol": "rtUSD",
+    "name": "Runway Test USD",
+    "tx": "0.0.11044318@1796387946.817728065",
+    "at": "2026-12-04T12:39:13.739Z",
+    "treasuryAssociationTx": "0.0.11044318@1796387949.283977209"
+  },
+  "stable": {
+    "kind": "runway-test-usd",
+    "tokenId": "0.0.11728533",
+    "reason": "operator holds 0.000000 USDC of testnet USDC 0.0.429274, needs 20.000000 USDC; no WHBAR/USDC pool exists",
+    "at": "2026-12-04T12:39:16.136Z"
+  },
+  "pools": {
+    "whbarUsdcV1": {
+      "pair": "0xae2becebd0a6287c03b7ba36694ddecfbc13e6d0",
+      "tx": "0x944b69b5eb0c45659a810ecd829f1a7f2baa359999d7bfe78e3ec80c8551e697",
+      "at": "2026-12-04T12:46:10.082Z",
+      "seededAtPriceE8": "4881162",
+      "tokenId": "0.0.11728533"
+    }
+  },
   "guards": {
     "oracleGuard": {
-      "address": "0x0e88ccffcb2c1744b11e818aa3407707664062d5",
-      "id": "0.0.11719347",
-      "tx": "0x067323bca7077102e242511b76c67986ba631c3a009b302778412b276469cb6d",
-      "at": "2026-12-03T21:34:39.897Z"
+      "address": "0xb8c95244aaaa8959cba33fce90b853ce961401ed",
+      "id": "0.0.11728561",
+      "tx": "0x00cd6bfda8157d9b59cd03b3732764a2c9f72320f529e86ae4219e0db9adfa5c",
+      "at": "2026-12-04T12:41:38.120Z"
     },
     "swapGuard": {
-      "address": "0xd198c23916d841cac1a8df5cd9cfcb7fde4b31a7",
-      "id": "0.0.11719348",
-      "tx": "0x4de997dee6e0b01b6cd2a8f7eaf1b813c44cde3875d2627432e296db3ec6f797",
-      "at": "2026-12-03T21:34:46.412Z"
+      "address": "0x4ffc9d921efafc18ac7fe6b812b19b02819ec0dc",
+      "id": "0.0.11728562",
+      "tx": "0xbe6568e916fbfb77acf9eadcc0a35d91ad9aedce5d806e946272d9488b80f4d4",
+      "at": "2026-12-04T12:41:45.033Z"
+    },
+    "boardSwap": {
+      "address": "0xe566ef1451272ed44969c0440342626b640ebf9c",
+      "id": "0.0.11728563",
+      "tx": "0x2e1addb5fe61b12bd4a8033cadcb89f921c6f0a4768fa9c0a4d2c33332aecd71",
+      "at": "2026-12-04T12:41:57.095Z"
     },
     "allowance": {
       "outcome": "direct",
       "pullRc": 22,
       "returnRc": 22,
-      "tx": "0x7fa3964428afcd14b3af8e218596ba1180e21306cac22a9e46853ed971d7ca94",
-      "at": "2026-12-03T21:34:59.331Z"
+      "tx": "0xebe546fe450c7ae70fc5302abde5652c51197fdb46c854e4630e0bd9d2e761e9",
+      "at": "2026-12-04T12:47:05.147Z"
     }
   },
   "plans": {
