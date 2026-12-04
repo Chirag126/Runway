@@ -56,7 +56,7 @@ export function getTreasury(): Promise<Loaded<TreasuryView>> {
   const c = webConfig();
   return load("treasury", "Hedera mirror", async () => {
     const t = c.deployment?.treasury;
-    if (!t) return empty("No treasury configured for this network");
+    if (!t) return empty(c.deploymentError ?? "No treasury configured for this network");
     const m = mirror();
     const [acct, usdc] = await Promise.all([m.getAccount(t.id), m.isTokenAssociated(t.id, c.constants.tokens.usdc.id)]);
     if (!acct) return failed(new Error(`treasury ${t.id} not found on the mirror`));
@@ -79,7 +79,7 @@ export function getBoard(): Promise<Loaded<BoardView>> {
   return load("board", "board consents", async () => {
     const safe = c.deployment?.ens?.safe;
     const treasury = c.deployment?.treasury;
-    if (!safe || !treasury) return empty("Board Safe or treasury not configured");
+    if (!safe || !treasury) return empty(c.deploymentError ?? "Board Safe or treasury not configured");
     const sep = createPublicClient({ transport: http(c.ensRpcUrl, { timeout: 10_000 }) });
     const threshold = Number(await sep.readContract({ address: safe as Address, abi: SAFE_ABI, functionName: "getThreshold" }));
     const b = await readBoardBinding({
@@ -119,7 +119,7 @@ export function getPlan(): Promise<Loaded<PlanView>> {
   const c = webConfig();
   return load("plan", "plan contract", async () => {
     const item = c.deployment?.plans?.items?.at(-1);
-    if (!item) return empty("No crisis plan deployed yet");
+    if (!item) return empty(c.deploymentError ?? "No crisis plan deployed yet");
     const hed = createPublicClient({ transport: http(c.constants.hedera.jsonRpcUrl, { timeout: 10_000 }) });
     const r = (fn: string) => hed.readContract({ address: item.address as Address, abi: PLAN_ABI, functionName: fn }) as Promise<unknown>;
     const [active, paused, checks, nextCheckAt, lastHeartbeat, gas] = await Promise.all(["active", "paused", "checks", "nextCheckAt", "lastHeartbeat", "gasBalance"].map(r));

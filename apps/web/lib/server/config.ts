@@ -1,6 +1,8 @@
 import "server-only";
 // runway-web server config. Reads only public values; no private keys are needed to render.
-import { loadConfig, loadDeployment, NETWORKS, type Deployment, type NetworkName } from "@runway/config";
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { deploymentSchema, loadConfig, NETWORKS, type Deployment, type NetworkName } from "@runway/config";
 
 export interface WebConfig {
   network: NetworkName;
@@ -10,6 +12,29 @@ export interface WebConfig {
   reownProjectId: string | null;
   constants: (typeof NETWORKS)[NetworkName];
   deployment: Deployment | null;
+  /** Why the deployments file could not be read (shown in empty states). */
+  deploymentError: string | null;
+}
+
+/**
+ * The committed public deployments file (packages/config/deployments/<network>.json). Read by explicit path:
+ * bundlers rewrite import.meta.url, so the package's own relative loader cannot be used from Next.
+ * DEPLOYMENTS_DIR overrides the location; otherwise it is found from the app's working directory.
+ */
+function readDeployment(network: NetworkName): { deployment: Deployment | null; error: string | null } {
+  const dirs = [process.env.DEPLOYMENTS_DIR, resolve(process.cwd(), "../../packages/config/deployments"), resolve(process.cwd(), "packages/config/deployments")].filter(
+    (d): d is string => !!d,
+  );
+  for (const dir of dirs) {
+    const file = join(dir, `${network}.json`);
+    if (!existsSync(file)) continue;
+    try {
+      return { deployment: deploymentSchema.parse(JSON.parse(readFileSync(file, "utf8"))), error: null };
+    } catch (e) {
+      return { deployment: null, error: `${file}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}` };
+    }
+  }
+  return { deployment: null, error: `deployments/${network}.json not found (looked in ${dirs.join(", ")})` };
 }
 
 let memo: WebConfig | null = null;
@@ -17,12 +42,7 @@ let memo: WebConfig | null = null;
 export function webConfig(): WebConfig {
   if (memo) return memo;
   const cfg = loadConfig("web");
-  let deployment: Deployment | null = null;
-  try {
-    deployment = loadDeployment(cfg.network);
-  } catch {
-    deployment = null;
-  }
+  const { deployment, error: deploymentError } = readDeployment(cfg.network);
   const e = cfg.env as Record<string, string | undefined>;
   memo = {
     network: cfg.network,
@@ -32,6 +52,7 @@ export function webConfig(): WebConfig {
     reownProjectId: e.NEXT_PUBLIC_REOWN_PROJECT_ID ?? null,
     constants: cfg.constants,
     deployment,
+    deploymentError,
   };
   return memo;
 }
