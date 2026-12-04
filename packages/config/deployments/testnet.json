@@ -55,6 +55,17 @@
         "planFile": "packages/config/deployments/plans/testnet-v1.json",
         "fundingMode": "allowance",
         "registerTx": "0x56e69b4df31772e91b058fbd7132306cd9012a911ec44e937302cf48606a604c"
+      },
+      {
+        "address": "0x2fb4d87440312c00a8c4d9b8d4b713c7fe791bdf",
+        "id": "0.0.11723712",
+        "tx": "0x6d3b031c82448baec764e3970f940a3ba1d5bd99ea42e75aa35d17c3b6bb51d4",
+        "at": "2026-12-04T05:20:49.747Z",
+        "planHash": "0xa1afccc019d5581fef8e5b452aa59f11d965d0eed76628262a9cc4101b363fd2",
+        "version": 2,
+        "planFile": "packages/config/deployments/plans/testnet-v2.json",
+        "fundingMode": "allowance",
+        "registerTx": "0x5f8a38778342e6bc693ebc7269d1331d91ac9d24a9253556ab940de01575e12a"
       }
     ]
   },
