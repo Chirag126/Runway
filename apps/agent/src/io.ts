@@ -1,8 +1,9 @@
 // Real ports for the agent: Hedera mirror + JSON-RPC relay (plan contract), HCS via the SDK, ENS on Sepolia.
 // Only the agent key is used (never a board key). Without AGENT_PRIVATE_KEY every write port is disabled.
 import { TopicId, TopicMessageSubmitTransaction, type Client } from "@hiero-ledger/sdk";
-import { loadConfig, loadDeployment, type Deployment } from "@runway/config";
+import { hederaIdToEvmAddress, loadConfig, loadDeployment, type Deployment } from "@runway/config";
 import { dnsEncode } from "@runway/core";
+import { jsonRpcEthCall, v1GetPair, v1GetReserves, type Hex as DexHex } from "@runway/dex";
 import { HEDERA_CHAIN_ID } from "@runway/ens";
 import { ensReader, readBoardBinding, viemConsentChecks } from "@runway/ens/client";
 import { decodeMirrorMessage, encodeEnvelope, MirrorClient, type HcsEnvelope } from "@runway/hedera";
@@ -10,6 +11,12 @@ import { createClient, executeOk, parseEcdsaPrivateKey } from "@runway/hedera/sd
 import { createPublicClient, createWalletClient, encodeFunctionData, http, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { hedera, hederaTestnet, mainnet, sepolia } from "viem/chains";
+import type { MirrorTx } from "./engine/burn.js";
+import { BURN_WINDOW_SEC } from "./engine/burn.js";
+import type { TreasuryObservation } from "./engine/cycle.js";
+import { DEFAULT_GEMINI_MODEL, geminiProposer } from "./engine/gemini.js";
+import { anthropicProposer, DEFAULT_LLM_MODEL, llmProvider } from "./engine/llm.js";
+import type { FeedReading } from "./engine/price.js";
 import type { LoggedMessage } from "./state.js";
 import type { Ports } from "./tick.js";
 
@@ -17,6 +24,16 @@ const PLAN_ABI = [
   ...["active", "paused"].map((name) => ({ type: "function" as const, name, stateMutability: "view" as const, inputs: [], outputs: [{ type: "bool" as const }] })),
   ...["heartbeatTimeoutSec", "lastHeartbeat"].map((name) => ({ type: "function" as const, name, stateMutability: "view" as const, inputs: [], outputs: [{ type: "uint256" as const }] })),
   { type: "function" as const, name: "heartbeat", stateMutability: "nonpayable" as const, inputs: [], outputs: [] },
+] as const;
+const FEED_ABI = [
+  { type: "function", name: "decimals", stateMutability: "view", inputs: [], outputs: [{ type: "uint8" }] },
+  {
+    type: "function",
+    name: "latestRoundData",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "roundId", type: "uint80" }, { name: "answer", type: "int256" }, { name: "startedAt", type: "uint256" }, { name: "updatedAt", type: "uint256" }, { name: "answeredInRound", type: "uint80" }],
+  },
 ] as const;
 const SAFE_ABI = [{ type: "function", name: "getThreshold", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] }] as const;
 const RESOLVER_ABI = [
@@ -28,6 +45,8 @@ export interface AgentRuntime {
   ports: Ports;
   mode: "active" | "read-only";
   ensName: string;
+  /** "gemini:<model>", "anthropic:<model>" or "off" */
+  llm: string;
   network: "testnet" | "mainnet";
   deployment: Deployment;
   close(): void;
@@ -58,6 +77,58 @@ export function createRuntime(log: (s: string) => void): AgentRuntime {
   const topics: [string, { id: string }][] = Object.entries(deployment.topics ?? {}).flatMap(([k, v]) => (v?.id ? [[k, { id: v.id }] as [string, { id: string }]] : []));
   const planItem = () => deployment.plans?.items?.at(-1) ?? null;
 
+  // ---- decision engine inputs (all read-only and free: mirror REST + relay eth_call)
+  const ethCall = jsonRpcEthCall(net.hedera.jsonRpcUrl);
+  const A = (id: string) => hederaIdToEvmAddress(id) as DexHex;
+  const usdcId = net.tokens.usdc.id;
+
+  async function readFeed(): Promise<FeedReading | null> {
+    const feed = net.oracle.hbarUsdFeed as Address | null;
+    if (!feed) return null;
+    try {
+      const [decimals, round] = await Promise.all([
+        hed.readContract({ address: feed, abi: FEED_ABI, functionName: "decimals" }),
+        hed.readContract({ address: feed, abi: FEED_ABI, functionName: "latestRoundData" }),
+      ]);
+      const [roundId, answer, , updatedAt] = round;
+      const d = Number(decimals);
+      const answerE8 = d === 8 ? answer : d > 8 ? answer / 10n ** BigInt(d - 8) : answer * 10n ** BigInt(8 - d);
+      return { answerE8, roundId, updatedAt: Number(updatedAt) };
+    } catch {
+      return null;
+    }
+  }
+
+  async function readPool() {
+    const whbar = A(net.saucerswap.whbarToken);
+    const pair = await v1GetPair(ethCall, A(net.saucerswap.v1Factory), whbar, A(usdcId));
+    if (!pair) return null;
+    const r = await v1GetReserves(ethCall, pair, whbar);
+    return r.reserveIn > 0n && r.reserveOut > 0n ? { reserveTinybar: r.reserveIn, reserveUsd6: r.reserveOut } : null;
+  }
+
+  async function readTreasuryTxs(treasuryId: string, nowSec: number): Promise<{ txs: MirrorTx[]; complete: boolean }> {
+    const txs: MirrorTx[] = [];
+    let path: string | null = `/api/v1/transactions?account.id=${treasuryId}&timestamp=gte:${nowSec - BURN_WINDOW_SEC}&order=desc&limit=100`;
+    for (let page = 0; path && page < 20; page++) {
+      const r: { transactions: MirrorTx[]; links?: { next: string | null } } | null = await mirror.get(path);
+      if (!r) break;
+      txs.push(...r.transactions);
+      path = r.links?.next ?? null;
+    }
+    return { txs, complete: path === null };
+  }
+
+  // LLM_API_KEY: a Google AI Studio key (AIza...) uses Gemini, anything else Anthropic. LLM_MODEL overrides the default.
+  const provider = env.LLM_API_KEY ? llmProvider(env.LLM_API_KEY) : null;
+  const llmModel = env.LLM_MODEL ?? (provider === "gemini" ? DEFAULT_GEMINI_MODEL : DEFAULT_LLM_MODEL);
+  const propose = !env.LLM_API_KEY
+    ? null
+    : provider === "gemini"
+      ? geminiProposer({ apiKey: env.LLM_API_KEY, model: llmModel })
+      : anthropicProposer({ apiKey: env.LLM_API_KEY, model: llmModel });
+  const treasuryId = deployment.treasury?.id ?? null;
+
   const ports: Ports = {
     agentId,
     network: cfg.network,
@@ -67,7 +138,7 @@ export function createRuntime(log: (s: string) => void): AgentRuntime {
     async observe() {
       const nowSec = Math.floor(Date.now() / 1000);
       const pol = await reader.readPolicy(ensName).catch((e: unknown) => ({ ok: false as const, errors: [`ENS unreadable: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`] }));
-      const policy = pol.ok ? { ok: true as const, hash: pol.hash, heartbeatTimeoutSec: pol.policy.heartbeatTimeoutSec } : { ok: false as const, reason: pol.errors[0] ?? "policy does not verify" };
+      const policy = pol.ok ? { ok: true as const, hash: pol.hash, heartbeatTimeoutSec: pol.policy.heartbeatTimeoutSec, policy: pol.policy } : { ok: false as const, reason: pol.errors[0] ?? "policy does not verify" };
 
       let board: { ok: boolean; reason: string } | null = null;
       try {
@@ -142,6 +213,37 @@ export function createRuntime(log: (s: string) => void): AgentRuntime {
 
     readReport: () => reader.text(ensName, "report.status"),
 
+    ...(treasuryId
+      ? {
+          decisions: {
+            treasuryId,
+            periodSec: Math.max(300, Number(process.env.AGENT_DECISION_SEC ?? 3600)),
+            propose,
+            async observeTreasury(): Promise<TreasuryObservation> {
+              const nowSec = Math.floor(Date.now() / 1000);
+              const [acct, usdc, feed, pool, txs] = await Promise.all([
+                mirror.getAccount(treasuryId),
+                mirror.isTokenAssociated(treasuryId, usdcId),
+                readFeed(),
+                readPool().catch(() => null), // unreadable pool = no liquidity: swaps are refused
+                readTreasuryTxs(treasuryId, nowSec).catch(() => ({ txs: [] as MirrorTx[], complete: false })),
+              ]);
+              if (!acct?.balance) throw new Error(`treasury ${treasuryId} not readable on the mirror`);
+              return {
+                treasuryId,
+                usdcTokenId: usdcId,
+                holdings: { tinybar: BigInt(acct.balance.balance), usd6: usdc.balance },
+                feed,
+                pool,
+                txs: txs.txs,
+                txsComplete: txs.complete,
+                guard: { maxAgeSec: net.oracle.maxAgeSec, maxMoveBps: net.oracle.maxMoveBps, recoveryReads: net.oracle.recoveryReads, dexBandBps: net.oracle.dexBandBps },
+              };
+            },
+          },
+        }
+      : {}),
+
     async writeReport(status, updatedIso) {
       const resolver = deployment.ens?.resolver?.address as Address | undefined;
       if (!ensWallet || !resolver) throw new Error("cannot write ENS report: no agent key or resolver");
@@ -161,6 +263,7 @@ export function createRuntime(log: (s: string) => void): AgentRuntime {
     ports,
     mode: account ? "active" : "read-only",
     ensName,
+    llm: provider ? `${provider}:${llmModel}` : "off",
     network: cfg.network,
     deployment,
     close: () => sdk?.close(),

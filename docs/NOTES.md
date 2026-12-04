@@ -2,6 +2,49 @@
 
 Short, dated notes on decisions made while building. Newest first.
 
+## Phase 13 — decision engine (2026-12-04)
+
+One validated decision per period (`AGENT_DECISION_SEC`, default 3600 s), logged once to `runway.decisions` as
+`dec-t<treasury>-<bucket>`. Nothing is executed yet; Phase 14 adds the execution paths. Code: `apps/agent/src/engine/`.
+
+- **Guarded price snapshot** (`price.ts`, the TS twin of OracleGuardLib). Chainlink HBAR/USD must be positive, not
+  from the future and within `maxAgeSec`. The V1 pool mid price must be within `dexBandBps` when a pool exists. A move
+  over `maxMoveBps` needs 3 agreeing readings from distinct rounds; any other failed read resets the streak. The
+  agent is stateless, so the reference and streak are rebuilt from the price each logged decision carries. With no
+  pool (testnet today), the price is used for valuation only and every swap is refused (`NO_LIQUIDITY`).
+- **Runway engine** (`burn.ts`, `engine.ts`):
+  - **Burn** = max(ENS `monthly-burn`, observed 30-day outflow).
+  - **Observed outflow:** each mirror transaction's net HBAR+USDC change for the treasury, valued at the guarded
+    price, counted when negative. A swap counts only what it loses; payments and the treasury-paid gas of scheduled
+    plan checks count in full.
+  - **Protected USDC** = `min-cash-reserve` + payments due within 30 days.
+  - **Scenarios** at −0/−10/−30/−50%; the −30% one drives de-risking.
+- **Proposals:**
+  - LLM via `LLM_API_KEY`. The provider is picked from the key: a Google AI Studio key (`AIza…`) uses Gemini
+    (`generateContent`, `generationConfig.responseFormat.text` with an `application/json` schema; default
+    `gemini-3.5-flash`), any other key uses Anthropic (`output_config.format` json_schema; default
+    `claude-haiku-5-5`). `LLM_MODEL` overrides the model. The LLM sees numbers only: no keys, no addresses.
+    A blocked prompt or a finish/stop reason other than a normal end counts as malformed.
+  - **Deterministic baseline:** cover the reserve shortfall, else lift the −30% runway to target (each USD moved
+    to USDC adds 0.30 USD of stressed value). Clamped to `max-trade` and to the HBAR above a 20 HBAR gas reserve.
+- **Validator** returns every violation:
+  - `OVER_CAP`, `PROTOCOL`, `SLIPPAGE_PARAM` (above policy), `INSUFFICIENT`, `GAS_RESERVE`;
+  - `RESERVE_BREACH` (a rebuy taking USDC below protected), `RUNWAY_RISK` (a rebuy pushing the −30% runway below
+    target);
+  - `NO_LIQUIDITY`, `SLIPPAGE` (V1 output below oracle price minus slippage), `PRICE_INVALID`;
+  - `MALFORMED` (strict zod parse: extra keys, bad decimals, a refusal or `max_tokens` stop).
+- **Downgrade ladder:** LLM proposal → baseline → hold. The chosen trade is `execute` up to `auto-approve-limit`,
+  `needs-approval` up to `max-trade`. LLM off (no `LLM_API_KEY`), errors and timeouts go straight to the baseline.
+- **Idempotency:** the LLM is asked once per period. A decision that couldn't be logged is retried as the same
+  envelope and never re-decided. Read-only mode computes the decision (shown on `/health`) but never logs it.
+- **Tests** (`apps/agent/src/engine.test.ts`, 18):
+  - price guard (incl. recovery);
+  - burn;
+  - runway view;
+  - over-cap / reserve breach / slippage rejections;
+  - LLM off, LLM error, malformed output, and the Anthropic client (refusal, max_tokens, HTTP 529, timeout);
+  - full cycles through the agent: once per period across restarts, ≤ 1 KB on HCS, testnet `NO_LIQUIDITY` hold.
+
 ## Phase 4 result — HIP-1215 spike PASSED (2026-12-04)
 
 Two chained scheduled executions on testnet, the second scheduled from inside the first, and a SaucerSwap V1 swap

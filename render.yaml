@@ -25,6 +25,9 @@ services:
       # Optional. Without it ENS reads use the public Sepolia RPC from packages/config.
       - key: SEPOLIA_RPC_URL
         sync: false
+      # Optional. LLM key (Google AI Studio / Gemini, or Anthropic); without it the deterministic baseline decides.
+      - key: LLM_API_KEY
+        sync: false
       # Public Reown (WalletConnect) project id; read at request time, no rebuild needed after setting it.
       - key: NEXT_PUBLIC_REOWN_PROJECT_ID
         sync: false
@@ -51,6 +54,9 @@ services:
         value: runwayagent.eth
       - key: AGENT_TICK_SEC
         value: "60"
+      # One validated decision per period (logged to runway.decisions).
+      - key: AGENT_DECISION_SEC
+        value: "3600"
       # Public account id of the agent (not a secret), set in the dashboard alongside its key.
       - key: AGENT_ID
         sync: false
