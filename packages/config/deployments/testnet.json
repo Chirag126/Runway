@@ -96,6 +96,12 @@
         "safeNonce": 1,
         "calls": 1,
         "at": "2026-12-04T06:12:14.424Z"
+      },
+      {
+        "tx": "0xfb896ee527f3541fd1fb2452498add6789a6c077ddec41e7831ff03efce83527",
+        "safeNonce": 3,
+        "calls": 1,
+        "at": "2026-12-04T11:07:49.823Z"
       }
     ],
     "agent": {
@@ -109,11 +115,11 @@
       ]
     },
     "roleTest": {
-      "writeTx": "0xd9db083fe4aab1e68868850c4681dc13d3cd06f6bdb9a98b52cc904b4efc27a4",
+      "writeTx": "0xb2be38e19fa36a594c61069fb2abad5a0cdc9255d12992361fc3f3ff20d9f348",
       "key": "report.status",
       "deniedKey": "max-trade",
       "deniedError": "EACUnauthorizedAccountRoles",
-      "at": "2026-12-04T05:52:54.283Z"
+      "at": "2026-12-04T11:08:04.402Z"
     },
     "identity": {
       "accountChainId": 296,
