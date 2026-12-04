@@ -25,6 +25,15 @@ export const deploymentSchema = z.object({
     })
     .optional(),
   usdcAssociation: z.object({ tokenId: hederaId, tx: txId, at: iso }).optional(),
+  /**
+   * Testnet only: "Runway Test USD", our 6-decimal HTS stand-in for USDC, created by pnpm dex:seed when the
+   * operator holds no testnet USDC (Circle faucet down). Disclosed everywhere it is shown.
+   */
+  testUsd: z
+    .object({ tokenId: hederaId, symbol: z.string(), name: z.string(), tx: txId, at: iso, treasuryAssociationTx: txId.nullable() })
+    .optional(),
+  /** Which stablecoin this deployment's pool, guards and agent use. Absent = the network's USDC. */
+  stable: z.object({ kind: z.enum(["usdc", "runway-test-usd"]), tokenId: hederaId, reason: z.string(), at: iso }).optional(),
   pools: z
     .object({
       /** Our seeded SaucerSwap V1 WHBAR/USDC pair (testnet only; disclosed: no arbitrage on testnet). */
@@ -34,6 +43,8 @@ export const deploymentSchema = z.object({
           tx: z.string().nullable(),
           at: iso,
           seededAtPriceE8: z.string().regex(/^\d+$/).nullable(),
+          /** stablecoin side of the pair (absent in records made before the stable switch = network USDC) */
+          tokenId: hederaId.optional(),
         })
         .optional(),
     })

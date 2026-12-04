@@ -132,3 +132,16 @@ test("hederaIdToEvmAddress produces long-zero addresses", () => {
   assert.throws(() => hederaIdToEvmAddress("1.0.5"));
   assert.throws(() => hederaIdToEvmAddress("abc"));
 });
+
+test("stableToken: env override > recorded testnet stand-in > network USDC; the stand-in is testnet-only", async () => {
+  const { stableToken, NETWORKS } = await import("./index.js");
+  const cfg = (network: "testnet" | "mainnet", env: Record<string, string> = {}) => ({ network, constants: NETWORKS[network], env });
+  const rt = { stable: { kind: "runway-test-usd" as const, tokenId: "0.0.777", reason: "faucet down", at: "2026-12-04T00:00:00Z" } };
+  assert.equal(stableToken(cfg("testnet"), null).id, NETWORKS.testnet.tokens.usdc.id);
+  assert.equal(stableToken(cfg("testnet"), null).kind, "usdc");
+  const t = stableToken(cfg("testnet"), rt);
+  assert.deepEqual([t.id, t.kind], ["0.0.777", "runway-test-usd"]);
+  assert.match(t.label, /stand-in for USDC/);
+  assert.equal(stableToken(cfg("testnet", { USDC_TOKEN_ID: "0.0.123" }), rt).id, "0.0.123", "explicit override wins");
+  assert.throws(() => stableToken(cfg("mainnet"), rt), /testnet-only/);
+});

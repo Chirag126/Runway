@@ -11,7 +11,7 @@
 // Options (contract): --funding allowance|escrow --gas-hbar 15 --check-cost-hbar 2.6 --check-gas 5000000
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { ConfigError, hederaIdToEvmAddress, loadConfig, loadDeployment, saveDeployment, type Deployment } from "@runway/config";
+import { ConfigError, hederaIdToEvmAddress, loadConfig, loadDeployment, saveDeployment, stableToken, type Deployment } from "@runway/config";
 import {
   bytes32ToRuleId,
   diffPlanOnChain,
@@ -159,7 +159,7 @@ async function main(): Promise<number> {
     feed: net.oracle.hbarUsdFeed as Address,
     router: A(net.saucerswap.v1Router),
     whbar: A(net.saucerswap.whbarToken),
-    usdc: A(net.tokens.usdc.id),
+    usdc: A(stableToken(cfg, d).id),
     pair,
     checkGasLimit: num(args, "check-gas", 5_000_000),
     estCheckCostTinybar: tinybar(args["check-cost-hbar"], 2.6),

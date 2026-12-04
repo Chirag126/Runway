@@ -50,6 +50,8 @@ export interface TreasuryView {
   hbarTinybar: bigint;
   usdc6: bigint;
   usdcAssociated: boolean;
+  /** "USDC" or the disclosed testnet stand-in label */
+  stableLabel: string;
   keyDescription: string;
 }
 export function getTreasury(): Promise<Loaded<TreasuryView>> {
@@ -58,11 +60,11 @@ export function getTreasury(): Promise<Loaded<TreasuryView>> {
     const t = c.deployment?.treasury;
     if (!t) return empty(c.deploymentError ?? "No treasury configured for this network");
     const m = mirror();
-    const [acct, usdc] = await Promise.all([m.getAccount(t.id), m.isTokenAssociated(t.id, c.constants.tokens.usdc.id)]);
+    const [acct, usdc] = await Promise.all([m.getAccount(t.id), m.isTokenAssociated(t.id, c.stable.id)]);
     if (!acct) return failed(new Error(`treasury ${t.id} not found on the mirror`));
     const key = await m.getAccountKey(t.id);
     const keyDescription = key?.type === "threshold" ? `${key.threshold}-of-${key.keys.length} board key` : (key?.type ?? "unknown key");
-    return ok({ id: t.id, hbarTinybar: BigInt(acct.balance?.balance ?? 0), usdc6: usdc.balance, usdcAssociated: usdc.associated, keyDescription });
+    return ok({ id: t.id, hbarTinybar: BigInt(acct.balance?.balance ?? 0), usdc6: usdc.balance, usdcAssociated: usdc.associated, stableLabel: c.stable.label, keyDescription });
   });
 }
 

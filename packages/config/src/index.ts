@@ -5,6 +5,7 @@ export * from "./deployments.js";
 export * from "./dotenv.js";
 export * from "./env.js";
 export * from "./networks.js";
+export * from "./stable.js";
 
 export interface RunwayConfig<R extends Role> {
   readonly network: NetworkName;
