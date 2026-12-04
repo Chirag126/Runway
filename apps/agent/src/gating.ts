@@ -1,10 +1,12 @@
 // Heartbeat = "Runway is alive AND acting within policy". The agent only sends one when every check passes;
 // otherwise it withholds it, and after heartbeat-timeout the plan's FALLBACK rules arm on Hedera by themselves.
+import type { Policy } from "@runway/core";
 import { bucketOf, bucketStart, heartbeatPeriodSec } from "./keys.js";
 
 export interface Observation {
   nowSec: number;
-  policy: { ok: true; hash: string; heartbeatTimeoutSec: number } | { ok: false; reason: string };
+  /** `policy` (the parsed records) feeds the decision engine. */
+  policy: { ok: true; hash: string; heartbeatTimeoutSec: number; policy?: Policy } | { ok: false; reason: string };
   board: { ok: boolean; reason: string } | null;
   plan: {
     id: string;

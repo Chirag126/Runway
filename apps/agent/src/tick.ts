@@ -1,9 +1,21 @@
 // One agent tick: sync own HCS log -> observe chains -> decide -> act (idempotently) -> report to ENS.
 // All I/O goes through Ports so the whole loop is testable against a fake world (tick.test.ts).
 import type { HcsEnvelope } from "@runway/hedera";
+import { decisionKey, decisionPayload, runCycle, type Proposer, type TreasuryObservation } from "./engine/cycle.js";
+import type { Decision } from "./engine/engine.js";
 import { decideHeartbeat, statusLine, type HeartbeatDecision, type Observation } from "./gating.js";
 import { heartbeatKey, withheldKey } from "./keys.js";
-import { applyMessages, emptyState, type AgentState, type LoggedMessage } from "./state.js";
+import { addReading, applyMessages, emptyState, type AgentState, type LoggedMessage } from "./state.js";
+
+/** Decision engine wiring. Absent (e.g. heartbeat-only tests): no decisions. */
+export interface DecisionPorts {
+  treasuryId: string;
+  /** one decision per period (default 3600 s) */
+  periodSec: number;
+  observeTreasury(): Promise<TreasuryObservation>;
+  /** null: LLM off (no LLM_API_KEY), the deterministic baseline decides */
+  propose: Proposer | null;
+}
 
 export interface Ports {
   agentId: string;
@@ -17,6 +29,14 @@ export interface Ports {
   readReport(): Promise<string>;
   writeReport(status: string, updatedIso: string): Promise<{ tx: string }>;
   log(line: string): void;
+  decisions?: DecisionPorts;
+}
+
+export interface DecisionRecord {
+  key: string;
+  at: number;
+  decision: Decision;
+  logged: boolean;
 }
 
 export interface TickResult {
@@ -35,6 +55,9 @@ export class Agent {
   private busy = false;
   /** Last status this process wrote: ENS reads can lag our own write by a block. */
   private reported: string | null = null;
+  lastDecision: DecisionRecord | null = null;
+  /** Decision computed but not yet on HCS (retry the log, never re-decide or re-ask the LLM). */
+  private pending: HcsEnvelope | null = null;
 
   constructor(private readonly p: Ports) {}
 
@@ -74,6 +97,8 @@ export class Agent {
         await this.logOnce({ ...base, type: "heartbeat-withheld", id: key, payload: { planId: plan?.id ?? null, bucket, reasons: d.reasons.slice(0, 6) } }, actions);
       }
 
+      await this.decisionStep(obs, actions);
+
       const status = statusLine(d, plan);
       if (obs.canWrite) {
         const current = await this.p.readReport().catch(() => "");
@@ -92,6 +117,44 @@ export class Agent {
     for (const a of actions) this.p.log(a);
     if (this.last?.error) this.p.log(`tick error: ${this.last.error}`);
     return this.last;
+  }
+
+  /** One validated decision per period, logged to runway.decisions exactly once (key dec-<treasury>-<bucket>). */
+  private async decisionStep(obs: Awaited<ReturnType<Ports["observe"]>>, actions: string[]) {
+    const dp = this.p.decisions;
+    if (!dp || !obs.policy.ok || !obs.policy.policy) return;
+    const bucket = Math.floor(obs.nowSec / dp.periodSec);
+    const key = decisionKey(dp.treasuryId, bucket);
+    if (this.state.done.has(key)) return; // already logged (by us or a previous instance)
+    try {
+      if (this.lastDecision?.key !== key) {
+        const t = await dp.observeTreasury();
+        const d = await runCycle(obs.policy.policy, t, this.state.readings, obs.nowSec, dp.propose);
+        this.lastDecision = { key, at: obs.nowSec, decision: d, logged: false };
+        this.pending = {
+          schema: "runway.hcs/1",
+          network: this.p.network,
+          topic: "decisions",
+          type: "decision",
+          id: key,
+          ts: iso(obs.nowSec),
+          agent: this.p.agentId,
+          policyHash: obs.policy.hash as HcsEnvelope["policyHash"],
+          planHash: (obs.planHash ?? null) as HcsEnvelope["planHash"],
+          payload: decisionPayload(d, bucket, dp.periodSec),
+        };
+        const rej = d.considered.filter((c) => c.codes.length).map((c) => `${c.source}:${c.codes.join("+")}`);
+        actions.push(`decision ${key}: ${d.status} ${d.chosen.action} ${d.chosen.amountUsd6} usd6 (${d.chosen.source}, llm ${d.llm})${rej.length ? `; rejected ${rej.join(", ")}` : ""}`);
+      }
+      if (this.pending && obs.canWrite) {
+        await this.logOnce(this.pending, actions);
+        addReading(this.state, this.pending.payload);
+        this.pending = null;
+        if (this.lastDecision) this.lastDecision.logged = true;
+      }
+    } catch (e) {
+      actions.push(`decision error: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+    }
   }
 
   private async logOnce(msg: HcsEnvelope, actions: string[]) {

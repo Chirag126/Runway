@@ -13,9 +13,11 @@
     "@hiero-ledger/sdk": "^2.87.0",
     "@runway/config": "workspace:*",
     "@runway/core": "workspace:*",
+    "@runway/dex": "workspace:*",
     "@runway/ens": "workspace:*",
     "@runway/hedera": "workspace:*",
-    "viem": "^2.38.0"
+    "viem": "^2.38.0",
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
