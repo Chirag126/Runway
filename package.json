@@ -25,6 +25,7 @@
     "dex:align": "pnpm build && pnpm --filter @runway/scripts dex:align",
     "guards:deploy": "pnpm build && forge build --root contracts && pnpm --filter @runway/scripts guards:deploy",
     "plan:deploy": "pnpm build && forge build --root contracts && pnpm --filter @runway/scripts plan:deploy",
+    "plan:approve": "pnpm build && pnpm --filter @runway/scripts plan:approve",
     "plan": "pnpm build && pnpm --filter @runway/scripts plan",
     "ens:setup": "pnpm build && pnpm --filter @runway/scripts ens:setup",
     "ens:check": "pnpm build && pnpm --filter @runway/scripts ens:check",

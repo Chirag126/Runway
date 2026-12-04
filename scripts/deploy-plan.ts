@@ -2,6 +2,9 @@
 // prove on-chain that the contract carries exactly the plan JSON (hash, limits, every rule).
 // The plan is NOT activated here: only the treasury (2-of-3 board) can do that, with the hash approved
 // in ENS (Phase 8).
+// Phase 17 GATE: nothing is deployed unless planHash(plan) equals the board's ENS plan.approved-hash, read live
+// (pnpm plan:approve). A mismatched or missing approval blocks deployment before any transaction. After the deploy
+// the script re-reads ENS and the contract and prints whether plan.approved-hash == RunwayPlan.planHash().
 //   cd contracts; forge build; cd ..
 //   pnpm plan:deploy --heartbeat-timeout 3600                 sample plan built from the live oracle price
 //   pnpm plan:deploy --plan packages/config/deployments/plans/testnet-v1.json   deploy an existing plan JSON
@@ -13,6 +16,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { ConfigError, hederaIdToEvmAddress, loadConfig, loadDeployment, saveDeployment, stableToken, type Deployment } from "@runway/config";
 import {
+  APPROVED_HASH_KEY,
+  deployGate,
+  liveEquality,
   bytes32ToRuleId,
   diffPlanOnChain,
   effectiveIntervals,
@@ -24,10 +30,12 @@ import {
   type Plan,
 } from "@runway/core";
 import { jsonRpcEthCall, type Hex as DexHex } from "@runway/dex";
+import { ensReader } from "@runway/ens/client";
 import { MirrorClient } from "@runway/hedera";
 import { hashscanUrl } from "@runway/hedera/sdk";
 import { BaseError, ContractFunctionRevertedError, type Abi, type Address, type Hex } from "viem";
 import { evmWalletFor, WEIBAR_PER_TINYBAR } from "./lib/evm.js";
+import { agentLog } from "./lib/hcs.js";
 import { loadRepoEnv, parseArgs, repoRoot } from "./lib/env.js";
 import { fmtUsd, readHbarUsd } from "./lib/oracle.js";
 
@@ -148,6 +156,19 @@ async function main(): Promise<number> {
   for (const r of plan.rules) console.log(`    ${r.mode.padEnd(8)} ${r.id}: at or below ${fmtUsd(BigInt(r.triggerBelowE8))}, stop at ${fmtUsd(BigInt(r.stopAboveE8))}, ${r.trancheBps / 100}% x${r.tranches} every ${r.intervalSec}s`);
   if (items.some((i) => i.planHash === h)) throw new Error(`a RunwayPlan with hash ${h} is already deployed: ${items.find((i) => i.planHash === h)!.id}`);
 
+  // ---- Phase 17 gate: the board's approved hash, read live from ENS, must equal this plan's hash ----
+  const ensRpc = cfg.ensRpcUrl ?? net.ens.publicRpcUrl;
+  const reader = ensReader({ rpcUrl: ensRpc, universalResolver: net.ens.universalResolverProxy as Address });
+  const approved = await reader.text(env.ENS_NAME!, APPROVED_HASH_KEY).catch(() => "");
+  const gate = deployGate(plan, approved);
+  console.log(`  ENS ${APPROVED_HASH_KEY} (live): ${approved || "(empty)"}`);
+  if (!gate.ok) {
+    console.error(`  DEPLOYMENT BLOCKED: ${gate.reason}`);
+    console.error("  the board approves a plan with  pnpm plan:approve --file <draft>; nothing was sent");
+    return 1;
+  }
+  console.log("  gate: plan hash == board-approved hash -> deploying");
+
   // ---- 2. contract args ----
   const funding = (typeof args.funding === "string" ? args.funding : d.guards?.allowance?.outcome === "direct" ? "allowance" : "escrow") as FundingMode;
   if (funding !== "allowance" && funding !== "escrow") throw new Error("--funding must be allowance or escrow");
@@ -257,8 +278,15 @@ async function main(): Promise<number> {
   const active = await read<boolean>(planAddr, planArt.abi, "active");
   console.log(`  check() before activation is a no-op: active=${active}, checks=${checks}`);
 
+  // ---- 8. done-when: ENS approved hash == contract planHash, both read live ----
+  const eq = liveEquality(await reader.text(env.ENS_NAME!, APPROVED_HASH_KEY).catch(() => ""), await read<string>(planAddr, planArt.abi, "planHash"));
+  console.log(`  ENS ${APPROVED_HASH_KEY} ${eq.ens}\n  RunwayPlan.planHash()  ${eq.contract}\n  -> ${eq.equal ? "EQUAL" : "MISMATCH"}`);
+  if (!eq.equal) return 1;
+  const logged = await agentLog({ network: cfg.network, d, mirror, agentId: env.AGENT_ID!, agentKey: env.AGENT_PRIVATE_KEY, topic: "plans", type: "plan-deployed", id: `plan-deployed-v${plan.version}-${h.slice(2, 14)}`, policyHash: plan.policyHash, planHash: h, payload: { version: plan.version, planId: dep.id, address: dep.address, ensApprovedHash: eq.ens, contractPlanHash: eq.contract, equal: true } });
+  console.log(logged === "exists" ? "  [skip] plan-deployed already on HCS" : logged === "no-key" ? "  (no AGENT_PRIVATE_KEY: plan-deployed not logged)" : `  HCS plan-deployed #${logged.sequence}  ${hs("transaction", logged.tx)}`);
+
   console.log(`\nSaved ${relative(repoRoot, join(repoRoot, "packages/config/deployments", `${cfg.network}.json`))} and ${planFile} (commit both)`);
-  console.log("Next (Phase 8): the board approves an HBAR allowance to this plan and activates it with the hash above.");
+  console.log(`Next: pnpm plan go --plan-id ${dep.id}   (board allowance + scheduled activatePlan(hash) + arm), then pnpm plan supersede`);
   return 0;
 }
 

@@ -10,18 +10,23 @@
 //   pnpm plan fund --gas-hbar N           top up the plan's check gas from the operator
 //   pnpm plan retire                      board-signed retire (permanent; deletes the pending schedule)
 //   pnpm plan break-test                  pause -> chain breaks -> unpause -> watchdog re-arms -> fires again
+//   pnpm plan verify                      Phase 17: ENS plan.approved-hash == RunwayPlan.planHash(), both read live
+//   pnpm plan supersede                   Phase 17: board pauses every older plan once this one is active
+// activate (and go) refuse unless the plan's hash equals the ENS plan.approved-hash, read live.
 // Common: --plan-id 0.0.N (default: the newest plan in deployments/<network>.json)
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { AccountAllowanceApproveTransaction, AccountId, ContractExecuteTransaction, ContractId, Hbar, type Client } from "@hiero-ledger/sdk";
 import { ConfigError, hederaIdToEvmAddress, loadConfig, loadDeployment } from "@runway/config";
-import { longZeroToId, PLAN_REASON_CODES, planHash, planSchema, watchdogDecision, type PlanChainState } from "@runway/core";
+import { APPROVED_HASH_KEY, deployGate, liveEquality, longZeroToId, PLAN_REASON_CODES, planHash, planSchema, watchdogDecision, type PlanChainState } from "@runway/core";
+import { ensReader } from "@runway/ens/client";
 import { MirrorClient } from "@runway/hedera";
 import { createClient, hashscanUrl, parseEcdsaPrivateKey } from "@runway/hedera/sdk";
 import { decodeEventLog, encodeFunctionData, type Abi, type Address, type Hex } from "viem";
 import { boardSchedule, boardSigners } from "./lib/board.js";
 import { evmWalletFor, WEIBAR_PER_TINYBAR } from "./lib/evm.js";
 import { loadRepoEnv, parseArgs, repoRoot } from "./lib/env.js";
+import { agentLog } from "./lib/hcs.js";
 
 const ORACLE_REASONS = ["OK", "FEED_ERROR", "NON_POSITIVE", "STALE", "FUTURE", "NO_DEX", "DEX_ERROR", "BAND", "JUMP_UNCONFIRMED"];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -73,6 +78,12 @@ async function main(): Promise<number> {
   const art = artifact("RunwayPlan");
   const op = await evmWalletFor({ network: cfg.network, rpcUrl: net.hedera.jsonRpcUrl, mirror, accountId: env.OPERATOR_ID!, key: env.OPERATOR_PRIVATE_KEY!, label: "OPERATOR" });
   const read = <R>(fn: string) => op.pub.readContract({ address: planAddr, abi: art.abi, functionName: fn }) as Promise<R>;
+  const ens = ensReader({ rpcUrl: cfg.ensRpcUrl ?? net.ens.publicRpcUrl, universalResolver: net.ens.universalResolverProxy as Address });
+  const approvedHash = () => ens.text(env.ENS_NAME!, APPROVED_HASH_KEY).catch(() => "");
+  const log = async (type: string, id: string, payload: Record<string, unknown>) => {
+    const r = await agentLog({ network: cfg.network, d, mirror, agentId: env.AGENT_ID!, agentKey: env.AGENT_PRIVATE_KEY, topic: "plans", type, id, policyHash: plan.policyHash, planHash: h, payload });
+    console.log(r === "exists" ? `  [skip] ${type} already on HCS` : r === "no-key" ? `  (no AGENT_PRIVATE_KEY: ${type} not logged)` : `  HCS ${type} #${r.sequence}  ${hs("transaction", r.tx)}`);
+  };
 
   async function state() {
     const [activated, active, paused, checks, nextCheckAt, pendingAddr, gasBal, estCost, onHash, lastHb, budgetLeft] = await Promise.all([
@@ -128,11 +139,11 @@ async function main(): Promise<number> {
   /** Board-signed scheduled action, executed as the treasury. */
   let client: Client | null = null;
   const sdk = () => (client ??= createClient(cfg.network, env.OPERATOR_ID!, parseEcdsaPrivateKey(env.OPERATOR_PRIVATE_KEY!)));
-  async function boardCall(fn: string, a: unknown[], label: string) {
+  async function boardCall(fn: string, a: unknown[], label: string, targetId: string = item!.id) {
     const signers = boardSigners(env, T!.threshold);
     const data = encodeFunctionData({ abi: art.abi, functionName: fn, args: a });
     const inner = new ContractExecuteTransaction()
-      .setContractId(ContractId.fromString(item!.id))
+      .setContractId(ContractId.fromString(targetId))
       .setGas(300_000)
       .setFunctionParameters(Buffer.from(data.slice(2), "hex"));
     console.log(`  board: ${label} (scheduled ContractExecute, payer = treasury ${T!.id}, ${signers.length} of ${T!.members.length} signatures)`);
@@ -188,10 +199,13 @@ async function main(): Promise<number> {
       return;
     }
     if (s.onHash.toLowerCase() !== h) throw new Error(`contract carries ${s.onHash}, plan file hashes to ${h}`);
+    const gate = deployGate(plan, await approvedHash());
+    if (!gate.ok) throw new Error(`ACTIVATION BLOCKED: ${gate.reason} (the board approves with pnpm plan:approve)`);
     await treasuryBalanceOk();
     await boardCall("activatePlan", [h], "activatePlan");
     await waitUntil((x) => x.chain.active, "plan active after activatePlan");
     console.log(`  plan ${item!.id} is ACTIVE with hash ${h}`);
+    await log("plan-activated", `plan-activated-v${item!.version}-${h.slice(2, 14)}`, { version: item!.version, planId: item!.id, by: "board schedule (treasury)" });
   }
 
   /** Sends check(); prints what the contract did from its events. Returns the new pending schedule id. */
@@ -294,9 +308,44 @@ async function main(): Promise<number> {
     console.log("  plan retired: checks are no-ops from now on (gas money can be returned with a board withdraw later)");
   }
 
+  /** Phase 17: ENS approved hash vs this contract's planHash, both live. */
+  async function verify(): Promise<boolean> {
+    const eq = liveEquality(await approvedHash(), await read<string>("planHash"));
+    console.log(`  ENS ${APPROVED_HASH_KEY} (live)  ${eq.ens || "(empty)"}`);
+    console.log(`  RunwayPlan ${item!.id}.planHash()  ${eq.contract}`);
+    console.log(`  -> ${eq.equal ? "EQUAL: the deployed plan is the one the board approved" : "MISMATCH"}`);
+    return eq.equal;
+  }
+
+  /** Phase 17: once this plan is active, the board pauses every older plan that is still running. */
+  async function supersede() {
+    if (!(await read<boolean>("active"))) throw new Error(`plan ${item!.id} is not active yet: activate it first (pnpm plan go --plan-id ${item!.id})`);
+    const older = items.filter((o) => o.version < item!.version);
+    if (!older.length) console.log("  no older plans");
+    for (const o of older) {
+      const r = <R>(fn: string) => op.pub.readContract({ address: o.address as Address, abi: art.abi, functionName: fn }) as Promise<R>;
+      const [active, paused] = await Promise.all([r<boolean>("active"), r<boolean>("paused")]);
+      if (!active || paused) {
+        console.log(`  [skip] v${o.version} ${o.id}: ${!active ? "not active" : "already paused"}`);
+        continue;
+      }
+      await treasuryBalanceOk();
+      await boardCall("setPaused", [true], `pause old plan v${o.version}`, o.id);
+      for (let i = 0; i < 20 && !(await r<boolean>("paused")); i++) await sleep(3000);
+      if (!(await r<boolean>("paused"))) throw new Error(`v${o.version} ${o.id} not paused after the board call`);
+      console.log(`  v${o.version} ${o.id} PAUSED (superseded by v${item!.version})`);
+      await log("plan-superseded", `plan-superseded-v${o.version}-by-v${item!.version}`, { oldVersion: o.version, oldPlanId: o.id, newVersion: item!.version, newPlanId: item!.id });
+    }
+  }
+
   console.log(`\nRunwayPlan ${item.id} (v${item.version}, ${item.fundingMode}) — ${cfg.network}  ${hs("contract", item.id)}`);
   try {
     switch (cmd) {
+      case "verify":
+        return (await verify()) ? 0 : 1;
+      case "supersede":
+        await supersede();
+        return 0;
       case "status":
         describe(await state());
         console.log(`  allowance treasury -> plan: ${hbar(await allowanceGranted())}`);

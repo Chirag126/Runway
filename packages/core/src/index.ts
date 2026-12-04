@@ -8,3 +8,4 @@ export * from "./units.js";
 export * from "./plan-contract.js";
 export * from "./watchdog.js";
 export * from "./ens.js";
+export * from "./commit.js";
