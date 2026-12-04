@@ -5,6 +5,9 @@ import { WalletBar } from "@/components/wallet/wallet-bar";
 import { webConfig } from "@/lib/server/config";
 import "./globals.css";
 
+// Every page shows live chain data and reads runtime config: render at request time, never at build time.
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Runway — AI treasury agent",
   description: "A board-approved crisis plan that runs on Hedera even when the agent is down. Policy and identity on ENS.",
