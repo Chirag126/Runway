@@ -31,6 +31,8 @@
     "ens:identity": "pnpm build && pnpm --filter @runway/scripts ens:identity",
     "agent:audit": "pnpm build && pnpm --filter @runway/scripts agent:audit",
     "swap": "pnpm build && pnpm --filter @runway/scripts swap",
+    "seller": "pnpm --filter @runway/config build && pnpm --filter @runway/seller dev",
+    "data:buy": "pnpm build && pnpm --filter @runway/agent buy:once",
     "ens:policy-record": "pnpm build && pnpm --filter @runway/scripts ens:policy-record"
   },
   "devDependencies": {

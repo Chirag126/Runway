@@ -18,6 +18,7 @@ import { DEFAULT_GEMINI_MODEL, geminiProposer } from "./engine/gemini.js";
 import { anthropicProposer, DEFAULT_LLM_MODEL, llmProvider } from "./engine/llm.js";
 import type { FeedReading } from "./engine/price.js";
 import type { LoggedMessage } from "./state.js";
+import { probeOffer, x402Buyer } from "./x402.js";
 import type { Ports } from "./tick.js";
 
 const PLAN_ABI = [
@@ -229,6 +230,27 @@ export function createRuntime(log: (s: string) => void): AgentRuntime {
       }
     : undefined;
 
+  // ---- data purchases (Phase 15): only when a seller is configured and the agent can sign ----
+  const sellerUrl = env.DATA_SELLER_URL;
+  const data: Ports["data"] =
+    sellerUrl && key
+      ? {
+          sellerUrl,
+          network: net.hedera.caip2,
+          offer: () => probeOffer(sellerUrl, net.hedera.caip2),
+          buy: x402Buyer({ accountId: agentId, rawPrivateKeyHex: key.toStringRaw().replace(/^0x/, ""), network: net.hedera.caip2, url: sellerUrl }),
+          readDemand: () => reader.text(ensName, "buy.hbar-volatility"),
+          async writeDemand(value) {
+            const resolver = deployment.ens?.resolver?.address as Address | undefined;
+            if (!ensWallet || !resolver) throw new Error("cannot write ENS demand: no agent key or resolver");
+            const tx = await ensWallet.writeContract({ address: resolver, abi: RESOLVER_ABI, functionName: "setText", args: [dnsEncode(ensName), "buy.hbar-volatility", value] } as never);
+            const r = await ensPub.waitForTransactionReceipt({ hash: tx, timeout: 180_000 });
+            if (r.status !== "success") throw new Error(`ENS demand write reverted: ${tx}`);
+            return { tx };
+          },
+        }
+      : undefined;
+
   const ports: Ports = {
     agentId,
     network: cfg.network,
@@ -314,6 +336,7 @@ export function createRuntime(log: (s: string) => void): AgentRuntime {
     readReport: () => reader.text(ensName, "report.status"),
 
     ...(execution ? { execution } : {}),
+    ...(data ? { data } : {}),
     ...(treasuryId
       ? {
           decisions: {

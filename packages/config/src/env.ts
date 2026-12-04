@@ -66,6 +66,10 @@ export const ENV_SCHEMAS = {
   NEXT_PUBLIC_MAINNET_RPC_URL: url,
   NEXT_PUBLIC_REOWN_PROJECT_ID: nonEmpty,
   LLM_API_KEY: nonEmpty,
+  /** x402 data seller the agent may buy from (Phase 15); unset = no purchases. */
+  DATA_SELLER_URL: url,
+  /** Price the example seller charges per request, tinybar (default 10000000 = 0.1 HBAR). */
+  SELLER_PRICE_TINYBAR: z.string().regex(/^[1-9]\d{0,12}$/, "expected tinybar as a positive integer"),
   /** Which LLM API LLM_API_KEY belongs to. Unset: detected from the key (AIza... = gemini, else anthropic). */
   LLM_PROVIDER: z.enum(["gemini", "anthropic"]),
   /** Model id for decision proposals (defaults: gemini-3.5-flash for AI Studio keys, else claude-haiku-5-5). */
@@ -111,7 +115,7 @@ export const ROLES = {
    */
   agent: {
     required: ["AGENT_ID", "ENS_NAME"],
-    optional: ["AGENT_PRIVATE_KEY", "ENS_RPC", "LLM_API_KEY", "LLM_PROVIDER", "LLM_MODEL", "COINGECKO_API_KEY", ...OVERRIDES],
+    optional: ["AGENT_PRIVATE_KEY", "ENS_RPC", "LLM_API_KEY", "LLM_PROVIDER", "LLM_MODEL", "DATA_SELLER_URL", "COINGECKO_API_KEY", ...OVERRIDES],
   },
   /** runway-web on Render (includes the CCIP-Read gateway route): only the gateway signer key (required from Phase 18). */
   web: {
@@ -119,9 +123,13 @@ export const ROLES = {
     optional: ["ENS_RPC", "NEXT_PUBLIC_ENS_RPC", "NEXT_PUBLIC_REOWN_PROJECT_ID", "GATEWAY_SIGNER_PRIVATE_KEY", ...OVERRIDES],
   },
   /** runway-example-seller: only the seller key. */
+  /**
+   * runway-example-seller. x402 exact scheme: the facilitator settles and pays fees, the seller only receives, so its
+   * account id is enough; the seller key stays optional (and is the only key this service may ever get).
+   */
   seller: {
-    required: ["SELLER_ID", "SELLER_PRIVATE_KEY"],
-    optional: [...OVERRIDES],
+    required: ["SELLER_ID"],
+    optional: ["SELLER_PRIVATE_KEY", "SELLER_PRICE_TINYBAR", ...OVERRIDES],
   },
   /** Runway Protect example client. */
   client: {

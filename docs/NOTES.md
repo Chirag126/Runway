@@ -2,6 +2,49 @@
 
 Short, dated notes on decisions made while building. Newest first.
 
+## Phase 15 — x402 data purchase (2026-12-04)
+
+Runway buys one data product, an HBAR volatility signal, with x402 on Hedera, and only when it is worth it.
+Code: `apps/agent/src/data/`, `apps/agent/src/x402.ts`, `apps/seller/`.
+
+- **Buyer:** `@x402/core` `x402Client` + `@x402/hedera` `ExactHederaScheme` + `@x402/fetch` `wrapFetchWithPayment`,
+  via Blocky402 (testnet facilitator from `packages/config`, no API key).
+  - The agent's own account signs a TransferTransaction for the exact price; the facilitator pays the network fee.
+  - The signer's `PrivateKey` comes from `@x402/hedera`'s re-exports, because it pins its own SDK and warns about
+    mixed instances.
+  - `onBeforePaymentCreation` aborts unless the requirements equal the offer the gate approved (payee, network,
+    HBAR, amount no higher).
+- **Data budget:** the ENS `data-budget` (USD per 30 days) minus what the agent's own HCS purchase-receipts spent.
+  A restart cannot reset it. One purchase may use at most a quarter of the budget.
+- **Value-of-information gate:** VOI = HBAR exposure × 30% stress × uncertainty resolved (1 with no fresh signal, 0
+  while the last one is fresh). Buy only if VOI ≥ 10× the price and the price fits the budget and the cap.
+  Otherwise the skip is logged to HCS (`purchase-skipped`, with `FRESH`, `BUDGET_EXHAUSTED`, `OVER_CAP`,
+  `LOW_VALUE`, `PRICE_INVALID`, `SELLER_DOWN` or `UNSUPPORTED_OFFER`).
+- **Isolated extraction:** the paid body is untrusted. Only a zod-validated, numbers-only signal leaves
+  `signal.ts`; every other field is dropped and only its name is logged. Instruction-like text is detected and
+  recorded as `injectionStripped: true`, never copied. The raw body never reaches the LLM, HCS or ENS; only its
+  keccak hash does.
+- **Use:** a fresh signal sets the decision's stress scenario to a 2-sigma 30-day move, clamped to 30–90% (never
+  milder than the default). The decision payload records `stressBps`.
+- **At most once:** `purchase-intent` goes to HCS before paying; then `purchase-receipt` (tx id, amount in tinybar
+  and USD, the signal, extraction result) or `purchase-skipped`.
+- **Demand board:** the agent writes `buy.hbar-volatility` on its ENS name (want, max price, budget left, why), only
+  on change and best effort. The board grants that key's role with `pnpm ens:setup` (`AGENT_KEYS` =
+  report.* + buy.*).
+- **Example seller** (`apps/seller`, `pnpm seller`):
+  - Express + `@x402/express` `paymentMiddleware`; HBAR (asset `0.0.0`), 0.1 HBAR default, payTo `SELLER_ID`.
+  - It computes realized daily volatility from the mirror node's public network exchange rate (one sample a day,
+    7 returns) and discloses that it is a reference seller.
+  - Its config needs only `SELLER_ID`; the seller key is optional.
+- **Evidence:** `pnpm data:buy` runs the agent's purchase step once, locally, with one-minute keys. Run it twice:
+  the first buys, the second skips because the signal is fresh. The Render agent buys only when `DATA_SELLER_URL`
+  is set there.
+- **Tests** (`apps/agent/src/data.test.ts` 10, `apps/seller/src/vol.test.ts` 2):
+  - extraction with injection stripped; malformed or out-of-range data refused;
+  - VOI buy and skip; budget exhausted; per-purchase cap;
+  - a full paid cycle (the receipt holds no injected text and the decision uses the signal's stress);
+  - fresh-signal skip across restarts; payment failure not retried; bad offer; seller down.
+
 ## Phase 14 — stable switch: Runway Test USD on testnet (2026-12-04)
 
 - **Why:** the Circle faucet was down and the operator held no testnet USDC, so no WHBAR/USDC pool could be seeded
