@@ -31,3 +31,32 @@ services:
       # Phase 18 (CCIP-Read gateway). The only private key runway-web ever gets.
       - key: GATEWAY_SIGNER_PRIVATE_KEY
         sync: false
+
+  - type: web
+    name: runway-agent
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: corepack enable && pnpm install --no-frozen-lockfile && pnpm --filter "@runway/agent..." build
+    startCommand: pnpm --filter @runway/agent start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NETWORK
+        value: testnet
+      - key: ENS_NAME
+        value: runwayagent.eth
+      - key: AGENT_TICK_SEC
+        value: "60"
+      # Public account id of the agent (not a secret), set in the dashboard alongside its key.
+      - key: AGENT_ID
+        sync: false
+      # The ONLY private key runway-agent gets. Without it the agent runs read-only (observes, never writes).
+      - key: AGENT_PRIVATE_KEY
+        sync: false
+      # Optional. Without it ENS reads/writes use the public Sepolia RPC from packages/config.
+      - key: SEPOLIA_RPC_URL
+        sync: false

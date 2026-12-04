@@ -83,6 +83,22 @@ export class MirrorClient {
   }
 
   /** Poll until a topic message exists (mirror lags consensus by a few seconds). */
+  /**
+   * Every message on a topic after `afterSequence`, oldest first (paginated; bounded by maxPages x 100).
+   * Used by the agent to rebuild its state from its own audit log on every start.
+   */
+  async listTopicMessages(topicId: string, afterSequence = 0, maxPages = 50): Promise<MirrorTopicMessage[]> {
+    const out: MirrorTopicMessage[] = [];
+    let path: string | null = `/api/v1/topics/${topicId}/messages?order=asc&limit=100&sequencenumber=gt:${afterSequence}`;
+    for (let page = 0; path && page < maxPages; page++) {
+      const r: { messages: MirrorTopicMessage[]; links?: { next: string | null } } | null = await this.get(path);
+      if (!r) break;
+      out.push(...r.messages);
+      path = r.links?.next ?? null;
+    }
+    return out;
+  }
+
   async waitForTopicMessage(topicId: string, sequence: number, timeoutMs = 60_000, intervalMs = 2_000): Promise<MirrorTopicMessage> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
