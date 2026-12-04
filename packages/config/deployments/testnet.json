@@ -69,6 +69,47 @@
       }
     ]
   },
+  "ens": {
+    "chain": "sepolia",
+    "name": "runwayagent.eth",
+    "safe": "0x6E915b09aFD407B6670e1eeE626e90e18eB09bc2",
+    "resolver": {
+      "address": "0x4C0fC82ca625FcC79aeE314A26BCD399214aC956",
+      "tx": "0xd8a5f7170357f3b68c6983f3482d4c9bd671b78192ca408dca01a687529fc62d",
+      "at": "2026-12-04T05:52:28.112Z"
+    },
+    "subregistry": {
+      "address": "0xF89F0f9dC2252fEF462BfA86f2001F850dB732DC",
+      "tx": "0xaba0e57ce47c91867f2fe8cf335f52ae6112f3900fc9eefa299777e79807232b",
+      "at": "2026-12-04T05:52:28.112Z"
+    },
+    "transferTx": "0xcb8f0a9395fc5149a8d0ccca23b1ed18896e4a9ec77b6561f0ddd6d52eef518d",
+    "batches": [
+      {
+        "tx": "0x3f4b09d4b8535d886b303619893c1f334a1c3a3775deed2d61680cee82c009d4",
+        "safeNonce": 0,
+        "calls": 6,
+        "at": "2026-12-04T05:52:40.545Z"
+      }
+    ],
+    "agent": {
+      "address": "0xF9c18A176D7580D08797726B5215bE8eF5837b71",
+      "keys": [
+        "report.status",
+        "report.runway",
+        "report.last-check",
+        "report.last-action",
+        "report.updated"
+      ]
+    },
+    "roleTest": {
+      "writeTx": "0xd9db083fe4aab1e68868850c4681dc13d3cd06f6bdb9a98b52cc904b4efc27a4",
+      "key": "report.status",
+      "deniedKey": "max-trade",
+      "deniedError": "EACUnauthorizedAccountRoles",
+      "at": "2026-12-04T05:52:54.283Z"
+    }
+  },
   "topics": {
     "decisions": {
       "id": "0.0.11718228",
