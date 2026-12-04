@@ -431,3 +431,20 @@ test("sizing counts the pool's gap below the oracle: the live 75 bps gap leaves 
   assert.equal(b2.action, "derisk");
   assert.ok(validate(b2, c2).ok, validate(b2, c2).codes.join());
 });
+
+test("an oversize decision is trimmed to one HCS chunk (live 1,048-byte decision), keeping the decision itself", async () => {
+  const { fitPayload } = await import("./engine/cycle.js");
+  const env = {
+    schema: "runway.hcs/1" as const, network: "testnet" as const, topic: "decisions" as const, type: "decision", id: "dec-t11718021-498998", ts: "2026-12-04T14:03:13Z",
+    agent: "0.0.11713608", policyHash: "0x" + "ab".repeat(32), planHash: "0x" + "cd".repeat(32),
+    payload: { status: "execute", action: "derisk", amountUsd6: "119931", note: "x".repeat(120), llmError: "HTTP 400 INVALID_ARGUMENT: " + "y".repeat(100), quote: { in: "1", out: "2", min: "1", impactBps: 80 }, price: { ok: true, e8: "4881162" }, runway: { mm: "1", observedUsd6: "317298" }, rejected: [] },
+  };
+  const size = (e: typeof env) => new TextEncoder().encode(JSON.stringify(e)).length;
+  const big = { ...env, payload: { ...env.payload, note: "n".repeat(400), llmError: "e".repeat(400) } };
+  assert.ok(size(big) > 1024);
+  const fit = fitPayload(big, size);
+  assert.ok(size(fit) <= 1024, String(size(fit)));
+  assert.deepEqual([fit.payload.status, fit.payload.action, fit.payload.amountUsd6], ["execute", "derisk", "119931"]);
+  assert.ok(encodeEnvelope(fit as unknown as HcsEnvelope).length <= 1024);
+  assert.equal(fitPayload(env, size), env, "fitting envelopes are untouched");
+});
