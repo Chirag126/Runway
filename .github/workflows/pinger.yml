@@ -16,8 +16,7 @@ jobs:
         run: |
           set -u
           fail=0
-          for url in "https://runway-web-mdff.onrender.com/api/health" "${AGENT_HEALTH_URL}"; do
-            [ -z "$url" ] && continue
+          for url in "https://runway-web-mdff.onrender.com/api/health" "https://runway-agent-h20s.onrender.com/health"; do
             # Free instances can take ~60 s to wake: allow it, retry once.
             if curl -fsS --max-time 90 "$url" -o /tmp/h.json || curl -fsS --max-time 90 "$url" -o /tmp/h.json; then
               echo "OK $url: $(head -c 300 /tmp/h.json)"
@@ -26,5 +25,3 @@ jobs:
             fi
           done
           exit $fail
-        env:
-          AGENT_HEALTH_URL: ${{ vars.AGENT_HEALTH_URL }}
