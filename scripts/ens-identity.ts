@@ -243,7 +243,7 @@ async function main(): Promise<number> {
   const web = await reader.text(agentName, agentEndpointKey("web"));
   const prefRaw = await reader.data(root, PAYMENT_PREFERENCE_KEY);
   const pref = parsePaymentPreference(prefRaw);
-  const agentAddr = await reader.client.getEnsAddress({ name: agentName, universalResolverAddress: ens.universalResolverProxy as Address });
+  const agentAddr = await reader.addr(agentName);
   console.log(`  7) ${agentName}: addr ${agentAddr}; ${AGENT_CONTEXT_KEY} ${ctxRead ? `${ctxRead.length} chars ("${ctxRead.split("\n")[0]}")` : "MISSING"}; ${agentEndpointKey("web")} ${web || "(not set yet: Phase 11)"}`);
   console.log(`     ${root} ${PAYMENT_PREFERENCE_KEY}: ${pref === null ? "MALFORMED" : toPaymentEntries(pref).map((e) => `chain ${e.chainId} ${e.token ? `token ${e.token}` : "native"}`).join(", ") || "none"}`);
   const listingOk = decodeListing(await reader.data(root, accountsKey(accountChainId))).length === 3;
