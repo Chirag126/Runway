@@ -21,6 +21,8 @@ test("news digest: numbers only, lexicon sentiment, risk from the negative share
   assert.equal(digest({ articles: [] }).riskBps, 0);
   assert.equal(digest({ articles: [{ title: "Hedera upgrade" }, { title: "HBAR rally" }, { title: "Hedera outage" }, { title: "x" }, { title: "y" }] }).riskBps, 1000);
   assert.throws(() => digest({ status: "error" }), /no articles/);
+  // GDELT's answer when nothing matched: zero articles, no extra risk
+  assert.deepEqual([digest({}).articles, digest({}).riskBps], [0, 0]);
 });
 
 test("GDELT request: ArtList JSON, 24 h, newest first, OR query", () => {
