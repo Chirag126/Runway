@@ -66,6 +66,43 @@ More: [docs/HEDERA.md](docs/HEDERA.md).
 
 More: [docs/ENSv2.md](docs/ENSv2.md).
 
+## Runway before the outage
+
+On a normal day Runway runs like a careful finance team that keeps its books in public. Every hour it does the
+loop below, and every step leaves a record on Hedera or in ENS.
+
+| Every hour, Runway… | On-chain trace |
+|---|---|
+| **Reads the rules it is held to**: verifies the board policy against `policy-hash` and checks that the treasury's 2-of-3 key still matches the board members who signed in ENS | ENS records + ENSIP-28 consents |
+| **Prices HBAR the paranoid way**: Chainlink feed, SaucerSwap pool and the last accepted price must all agree before any number is trusted | Guarded price in every `decision` record |
+| **Shops for information, and haggles**: buys volatility from two competing sellers and news from a third, only when the data is worth ≥ 10× its price, within a monthly budget the board set | x402 payments in HBAR, `purchase-receipt` on HCS, seller scores in ENS `buy.sellers` |
+| **Asks "how many months can we pay salaries?"**: computes runway now and after a −30% shock (harsher when its data says so) against the board's target | `decision` on HCS, `report.runway` in ENS, `live.runwayagent.eth` |
+| **Lets an LLM argue, then checks the maths**: the LLM proposes hold, de-risk or rebuy; a validator re-checks every number against ENS; if anything is off, a deterministic baseline or "hold" wins | LLM outcome (accepted / rejected, and why) in the `decision` record |
+| **Acts within its own authority, and asks for more**: small moves swap from the board's capped allowance; bigger ones become a native Hedera schedule that waits for 2 of 3 board signatures | `swap-executed` / `swap-scheduled` on HCS, SaucerSwap tx |
+| **Rehearses the next crash**: drafts crisis plans and replays them through six crash scenarios (seven with real HBAR history) using the contract's own evaluator, including one where the agent is dead | `plan.draft`, `plan.stress` in ENS |
+| **Proves it is alive and sane**: heartbeats the crisis plan only when every check above passed | `heartbeat-sent` / `heartbeat-withheld` on HCS |
+| **Looks after other wallets too, and itself**: heartbeats users' personal plans, runs their DCA within their own caps, and restarts the treasury plan's chain if it ever stalls | `dca-*`, `plan-rearmed` on HCS |
+
+In other words, the hour-by-hour agent is useful on its own: data-driven, budget-aware, auditable and never above
+its limits. But all of that still depends on one server staying up.
+
+### What would happen without the outage protection
+
+Take the same agent and remove the self-scheduling plan. Now replay the moment that matters:
+
+| Moment | An ordinary treasury agent | Runway |
+|---|---|---|
+| HBAR starts falling | Agent reacts, if it is up | Agent reacts, and the pre-approved plan is already armed on Hedera |
+| The agent's server dies (or its RPC, LLM or key store) | **Nothing happens.** No trades, no alerts, and the dashboard may freeze or go blank | Heartbeat goes stale → the contract's fallback rule arms |
+| The crash keeps going | The treasury rides it all the way down. For a treasury held in HBAR, every 10% drop is 10% less runway: fewer months of salaries | Tranches are sold into the stable asset at oracle-checked prices, within caps, at a pace the board approved |
+| The board wants to know what is going on | Nobody knows the true position until someone restarts the agent | `live.runwayagent.eth` and `/n/runwayagent.eth` keep showing the runway, computed from chain data |
+| Someone "fixes" it in a panic | Manual trades, unclear authority, no audit trail | Board approvals go through native schedules; every action is already on HCS |
+| The price recovers | Whatever damage happened is locked in | Selling stops above the plan's stop price and the rule re-arms |
+
+The difference is not a smarter model; it is **where the decision lives**. An ordinary agent keeps its plan in its
+own memory, and that memory dies with the server. Runway's plan lives on Hedera, its authority lives in ENS, and
+the agent is only needed to make it better, not to make it run.
+
 ## The Outage Problem, solved
 
 Most AI agents fail exactly when they are needed: in a crash, servers go down, RPCs time out, LLMs stall and keys
