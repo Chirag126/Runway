@@ -249,6 +249,55 @@ pnpm agent:audit                       # read the agent's HCS log back and check
 
 Deploying your own copy (treasury, topics, guards, plan, ENS) is described step by step in [BUILD.md](BUILD.md).
 
+## Don't trust us. Verify it in 2 minutes
+
+Every claim in this README can be checked by someone who has never seen the code. No login and no keys are
+needed; the commands use the repo and read public data only.
+
+| Claim | Check it | What you should see |
+|---|---|---|
+| The plan ran with the agent offline | [HashScan: tranche 2 sale](https://hashscan.io/testnet/transaction/1796471815.064913198) | A scheduled contract call to `0x0d37…94a0` that sold HBAR, `SUCCESS` |
+| The contract blocked the fallback while the agent was alive | `pnpm plan:events --plan 0x0d37e2a18a60b85bf40356727545186cbb9d94a0 --limit 40` | `HEARTBEAT_FRESH` on checks #1–#4, then `EXECUTE` on #5 and #6, then `DONE` |
+| No keeper: the plan books its own checks | [HashScan: RunwayPlan 0.0.11729685](https://hashscan.io/testnet/contract/0.0.11729685) → Events | A long chain of checks, each scheduled by the previous one |
+| ENS serves the live runway, even with the agent down | `pnpm ens:live --check` | Runway, stressed runway and inputs, resolved through CCIP-Read with the signature verified |
+| The agent cannot raise its own limits | [Etherscan: role test](https://sepolia.etherscan.io/tx/0x01fe31fa05392344c66d1697971e336799821cb712f2c5f7abdbb5ab4bb56e4e) | The agent may write `report.status`; writing `max-trade` reverts (`EACUnauthorizedAccountRoles`) |
+| Every decision is on the record | [/log](https://runway-web-mdff.onrender.com/log) or [HCS topic 0.0.11718228](https://hashscan.io/testnet/topic/0.0.11718228) | Decisions with stress results, x402 purchases, swaps, heartbeats |
+| The agent never double-spends | `pnpm agent:audit` | No duplicate idempotency keys in its HCS log |
+| The agent has a portable identity | [ERC-8004 registration](https://runway-web-mdff.onrender.com/api/agent/registration.json) | Agent #11634, its HCS-14 UAID and the ENS name, linked by ENSIP-25 |
+
+## Edge cases and safeguards
+
+What can go wrong in a crash, and what stops it. "Who enforces" matters: anything marked **contract** or
+**network** holds even if the agent is compromised.
+
+| Edge case | What happens | Who enforces |
+|---|---|---|
+| Agent offline (crash, deploy, outage) | Heartbeat goes stale → FALLBACK rules arm → the plan sells on its own schedule | Contract (RunwayPlan) |
+| Agent online but confused (policy, signers, plan or funding unverifiable) | Agent **withholds** its heartbeat and does not trade; the plan takes over | Agent health gates |
+| Agent below 0.5 HBAR | Heartbeat withheld (`agent-unfunded`), so the plan does not depend on a broke agent | Agent health gates |
+| Stale oracle or feed from the future | No trade anywhere (`ORACLE_INVALID`) | Contract (OracleGuard) |
+| Pool manipulated or drifted from the oracle | Price rejected beyond a 3% band (`DEX_BAND`); seen live in the demo | Contract (OracleGuard) |
+| Flash crash or spike on one reading | A large move counts only after 3 consecutive fresh, in-band reads from distinct feed rounds | Contract (OracleGuard) |
+| Thin pool | Each sale is clamped to what the pool absorbs within `max-slippage`; `minOut` comes from the oracle | Planner + contract |
+| Swap reverts mid-check | The tranche is rolled back exactly; the next check is already booked, so the chain continues | Contract |
+| Price recovers | Selling stops above `stopAbove`; the rule re-arms only after it does | Contract |
+| A crash that keeps going | Daily cap, per-sale cap, plan budget and one tranche per check (`CAP_REACHED`, `BUDGET_EMPTY`, `SKIPPED_ONE_PER_CHECK`) | Contract |
+| Someone calls `check()` early or twice | No-op: a check never runs before its time or twice | Contract |
+| Schedule capacity full at the wanted second | Probes +1, +2, +4 … +64 s; on failure emits `ScheduleFailed` instead of reverting | Contract (HIP-1215) |
+| Plan runs low on gas | `LowBalance` events; the agent's watchdog re-arms a stalled chain; anyone can call `check()` | Contract + agent + anyone |
+| LLM hallucinates a big trade | Validator rejects it (`OVER_CAP`, `RUNWAY_RISK`, `RESERVE_BREACH`, …); the baseline or hold wins | Agent validator |
+| LLM down, slow, truncated or malformed | Recorded as rejected on HCS; the deterministic baseline decides | Agent ladder |
+| Prompt injection through paid data | Seller data is reduced to numbers; instruction-like text is flagged and lowers the seller's score | Agent extraction |
+| Seller takes payment then fails | `purchase-skipped` with the reason on HCS; budget accounted; the seller's score drops | Agent + HCS |
+| Agent crashes mid-payment or mid-swap | Intent is written to HCS first; on restart the agent rebuilds from its log and never repeats it | Agent + HCS |
+| Agent key stolen | It can write only `report.*`, `buy.*`, `plan.*` in ENS, spend only the capped allowance, and send output only to the treasury | ENS roles + network allowance + SwapGuard |
+| Treasury key changed without the board's ENS consent | `signer-mismatch` → no trades, heartbeat withheld, logged to HCS governance | Agent (ENSIP-28 check) |
+| Policy records edited without a matching `policy-hash` | Agent refuses to act and withholds its heartbeat | Agent + ENS |
+| A plan the board did not approve | `plan:deploy` refuses it, and only the treasury can activate it, with the exact approved hash | Deploy gate + contract |
+| Large move above the auto-approve limit | A native schedule that runs only with 2 of 3 board signatures; one open at a time | Network (threshold key) + BoardSwap |
+| Board takes hours to sign | `minOut` is computed when the swap executes, not when it was proposed | BoardSwap |
+| Web app or gateway asleep | The runway is recomputable from chain data; the gateway keeps the last good agent health for 10 min | Gateway |
+
 ## Known limitations
 
 | Limitation | Impact | Mitigation / status |
