@@ -85,7 +85,14 @@ async function cachedBody(key: string, ttlSec: number, make: (now: number) => Pr
   const now = Math.floor(Date.now() / 1000);
   const hit = caches.get(key);
   if (hit && now - hit.at <= ttlSec) return hit.body;
-  const body = await make(now);
+  let body: Record<string, unknown>;
+  try {
+    body = await make(now);
+  } catch (e) {
+    // upstream failed: serve the last good body (it carries its own asOf) rather than a 503 after payment
+    if (hit) return hit.body;
+    throw e;
+  }
   caches.set(key, { at: now, body });
   return body;
 }
@@ -114,22 +121,27 @@ const serve = (key: string, ttlSec: number, make: (now: number) => Promise<Recor
 
 app.get("/v1/hbar-volatility", serve("vol-a", 600, volatility("a", 7)));
 if (sellerB) app.get("/b/v1/hbar-volatility", serve("vol-b", 600, volatility("b", 14)));
-// GDELT asks for gentle use: one upstream call per 15 minutes at most.
-app.get(
-  "/v1/hbar-news",
-  serve("news", 900, async (now) => {
-    const r = await fetch(gdeltUrl("24h", 75), { signal: AbortSignal.timeout(15_000), headers: { "user-agent": "runway-example-seller" } });
-    if (!r.ok) throw new Error(`GDELT HTTP ${r.status}`);
-    const text = await r.text();
-    let json: unknown;
-    try {
-      json = JSON.parse(text);
-    } catch {
-      throw new Error(`GDELT answered non-JSON: ${text.slice(0, 80)}`);
-    }
-    return { ...digest(json), asOf: now, validForSec: 6 * 3600, window: "24h", source: "GDELT DOC 2.0 ArtList (hedera OR hbar OR hashgraph)", disclaimer: "headline lexicon sentiment; not investment advice" };
-  }),
-);
+// GDELT asks for gentle use: one upstream call per 15 minutes at most. The digest is fetched at startup and
+// refreshed every 14 min, so a paid request is answered from cache instead of failing after payment (HTTP 503)
+// when GDELT is slow on a cold start. Window: 3 days (Hedera headlines are sparse; 24h often matched nothing).
+const NEWS_WINDOW = "3d";
+const makeNews = async (now: number) => {
+  const r = await fetch(gdeltUrl(NEWS_WINDOW, 75), { signal: AbortSignal.timeout(15_000), headers: { "user-agent": "runway-example-seller" } });
+  if (!r.ok) throw new Error(`GDELT HTTP ${r.status}`);
+  const text = await r.text();
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error(`GDELT answered non-JSON: ${text.slice(0, 80)}`);
+  }
+  return { ...digest(json), asOf: now, validForSec: 6 * 3600, window: NEWS_WINDOW, source: "GDELT DOC 2.0 ArtList (hedera OR hbar OR hashgraph)", disclaimer: "headline lexicon sentiment; not investment advice" };
+};
+const warmNews = () => void cachedBody("news", 900, makeNews).catch((e) => console.error(`[news] warm-up failed: ${e instanceof Error ? e.message : String(e)}`));
+warmNews();
+setInterval(warmNews, 14 * 60_000).unref();
+app.get("/v1/hbar-news", serve("news", 900, makeNews));
+
 
 app.listen(port, () =>
   log(

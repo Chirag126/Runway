@@ -34,9 +34,13 @@ export interface NewsNumbers {
   headlinesHash: string;
 }
 
-/** Numbers-only digest of a GDELT ArtList answer. Throws when the answer has no `articles` array. */
+/**
+ * Numbers-only digest of a GDELT ArtList answer. GDELT answers `{}` when nothing matched in the window: that is
+ * a real answer (zero articles, no extra risk), not an error. Throws on any other answer without `articles`.
+ */
 export function digest(json: unknown): NewsNumbers {
-  const arts = (json as { articles?: unknown })?.articles;
+  const empty = !!json && typeof json === "object" && !Array.isArray(json) && Object.keys(json).length === 0;
+  const arts = empty ? [] : (json as { articles?: unknown })?.articles;
   if (!Array.isArray(arts)) throw new Error("GDELT answer has no articles array");
   const titles = arts.map((a) => (a && typeof (a as Article).title === "string" ? (a as Article).title : "")).filter(Boolean);
   let negative = 0;

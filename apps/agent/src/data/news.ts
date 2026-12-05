@@ -72,5 +72,5 @@ export function combinedStress(volStressBps: number | undefined, news: NewsSigna
 export function newsContext(news: NewsSignal | null, nowSec: number) {
   if (!newsFresh(news, nowSec)) return { news: "none fresh" };
   const n = news!;
-  return { news: { articles_24h: n.articles, sentiment_pct: n.sentimentBps / 100, extra_stress_pct: n.riskBps / 100, as_of: new Date(n.asOf * 1000).toISOString() } };
+  return { news: { articles_recent: n.articles, sentiment_pct: n.sentimentBps / 100, extra_stress_pct: n.riskBps / 100, as_of: new Date(n.asOf * 1000).toISOString() } };
 }
