@@ -36,7 +36,7 @@ The same machinery is offered to **any wallet** (`/me`): claim a free `<name>.us
 crash-protection plan from MetaMask or HashPack, or run a smart DCA vault. Other agents can use **Runway Protect**
 (`@runway/protect`) to get a plan that runs when *they* go down.
 
-## How the Hedera core works (and what is special about it)
+## How the Hedera core works 
 
 | What | How Runway uses it | Why it matters |
 |---|---|---|
@@ -52,7 +52,7 @@ crash-protection plan from MetaMask or HashPack, or run a smart DCA vault. Other
 
 More: [docs/HEDERA.md](docs/HEDERA.md).
 
-## How the ENSv2 core works (and what is special about it)
+## How the ENSv2 core works 
 
 | What | How Runway uses it | Why it matters |
 |---|---|---|
@@ -66,7 +66,7 @@ More: [docs/HEDERA.md](docs/HEDERA.md).
 
 More: [docs/ENSv2.md](docs/ENSv2.md).
 
-## The outage problem, solved
+## The Outage Problem, solved
 
 Most AI agents fail exactly when they are needed: in a crash, servers go down, RPCs time out, LLMs stall and keys
 are unreachable. An agent that has to be *online* to protect a treasury is a single point of failure. Runway moves
