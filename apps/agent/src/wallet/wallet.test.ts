@@ -100,3 +100,16 @@ test("a failed DCA execution is logged once and never retried that day", async (
   assert.equal(s.length, 1);
   assert.equal((s[0]!.envelope.payload as { code: string }).code, "EXECUTION_FAILED");
 });
+
+test("Runway Protect client: no heartbeat, no signing; status reports the client's own agent", async () => {
+  const { w, boot } = world();
+  const a = await boot();
+  // swap in a client user: the plan's agent is theirs
+  (a as unknown as { p: Ports }).p.wallet!.users = async () => [
+    { evm: USER, accountId: "0.0.4242", dca: null, client: true, plan: { id: "0.0.6666", address: "0x0000000000000000000000000000000000006666", active: true, paused: false, lastHeartbeat: w.now - 5000, heartbeatTimeoutSec: 3600, checksFunded: 12 } },
+  ];
+  await a.tick();
+  assert.equal(w.heartbeats, 0, "Runway never heartbeats a client's plan");
+  assert.equal(w.execs.length, 0);
+  assert.match(w.statuses.at(-1)!, /client plan 0\.0\.6666 agent silent: fallback armed, heartbeat 83m ago \(timeout 60m\), 12 checks funded/);
+});

@@ -51,14 +51,16 @@ export async function accountOf(evm: string): Promise<{ id: string; tinybar: big
 }
 
 /** Deploy calldata for the user's own RunwayPlan (treasury = the user, agent = Runway's agent). */
-export async function deployData(o: { evm: string; plan: unknown; funding: "allowance" | "escrow" }) {
+/** `agent`: the plan's heartbeat agent. Default Runway's agent; a Runway Protect client passes its own agent's address. */
+export async function deployData(o: { evm: string; plan: unknown; funding: "allowance" | "escrow"; agent?: string }) {
   const c = webConfig();
   const d = c.deployment;
   const plan: Plan = planSchema.parse(o.plan);
   const acct = await accountOf(o.evm);
   if (!acct) throw new Error(`${o.evm} is not a Hedera account yet (send it some HBAR first)`);
   if (plan.treasury !== acct.id) throw new Error(`plan treasury ${plan.treasury} is not your account ${acct.id}`);
-  const agentEvm = d?.ens?.agent?.address;
+  if (o.agent !== undefined && !/^0x[0-9a-fA-F]{40}$/.test(o.agent)) throw new Error("agent must be an EVM address");
+  const agentEvm = o.agent ?? d?.ens?.agent?.address;
   if (!agentEvm) throw new Error("agent address unknown (deployments ens.agent)");
   const pair = (d?.pools?.whbarUsdcV1?.pair ?? "0x0000000000000000000000000000000000000000") as Address;
   const A = (id: string) => hederaIdToEvmAddress(id) as Address;
@@ -78,7 +80,7 @@ export async function deployData(o: { evm: string; plan: unknown; funding: "allo
   const art = artifact("RunwayPlan");
   if (!art.bytecode) throw new Error("RunwayPlan artifact has no bytecode");
   const data = encodeDeployData({ abi: art.abi, bytecode: art.bytecode, args: [params, rules] });
-  return { data, planHash: h, account: acct.id, budgetTinybar: plan.budgetTinybar, gas: "9000000" };
+  return { data, planHash: h, account: acct.id, budgetTinybar: plan.budgetTinybar, gas: "9000000", agent: agentEvm };
 }
 
 export const planHashOf = (plan: unknown) => planHash(planSchema.parse(plan));

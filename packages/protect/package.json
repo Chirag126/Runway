@@ -1,0 +1,22 @@
+{
+  "name": "@runway/protect",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Runway Protect heartbeat SDK: an external agent keeps its own RunwayPlan's fallback disarmed while it is alive",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "viem": "^2.38.0"
+  }
+}

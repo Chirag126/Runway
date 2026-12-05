@@ -204,6 +204,12 @@ importers:
         specifier: workspace:*
         version: link:../core
 
+  packages/protect:
+    dependencies:
+      viem:
+        specifier: ^2.38.0
+        version: 2.58.8(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7)
+
   packages/ens:
     dependencies:
       '@runway/core':
@@ -248,6 +254,9 @@ importers:
       '@runway/hedera':
         specifier: workspace:*
         version: link:../packages/hedera
+      '@runway/protect':
+        specifier: workspace:*
+        version: link:../packages/protect
       viem:
         specifier: ^2.38.0
         version: 2.58.8(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7)

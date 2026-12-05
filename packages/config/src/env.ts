@@ -76,6 +76,8 @@ export const ENV_SCHEMAS = {
   DATA_NEWS_URL: url,
   /** Second seller agent hosted by the example seller service (its own payee and price). Unset: seller B off. */
   SELLER_B_ID: hederaId,
+  /** Runway Protect example client: the CLIENT's own agent key (local scripts only; never on Render). */
+  CLIENT_AGENT_PRIVATE_KEY: z.string().regex(/^(0x)?[0-9a-fA-F]{64}$/, "expected a 32-byte hex private key"),
   SELLER_B_PRICE_TINYBAR: z.string().regex(/^[1-9]\d{0,12}$/, "expected tinybar as a positive integer"),
   SELLER_NEWS_PRICE_TINYBAR: z.string().regex(/^[1-9]\d{0,12}$/, "expected tinybar as a positive integer"),
   /** Price the example seller charges per request, tinybar (default 10000000 = 0.1 HBAR). */
@@ -104,6 +106,7 @@ export const ROLES = {
   scripts: {
     required: ["OPERATOR_ID", "OPERATOR_PRIVATE_KEY", ...BOARD_PUBLIC, "AGENT_ID", "ENS_NAME", "ENS_RPC"],
     optional: [
+      "CLIENT_AGENT_PRIVATE_KEY",
       "HEDERA_PORTAL_PAT",
       "SEPOLIA_SAFE",
       "BOARD1_PRIVATE_KEY",

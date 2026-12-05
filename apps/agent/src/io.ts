@@ -24,12 +24,12 @@ import type { Ports, WalletUser } from "./tick.js";
 
 const PLAN_ABI = [
   ...["active", "paused"].map((name) => ({ type: "function" as const, name, stateMutability: "view" as const, inputs: [], outputs: [{ type: "bool" as const }] })),
-  ...["heartbeatTimeoutSec", "lastHeartbeat"].map((name) => ({ type: "function" as const, name, stateMutability: "view" as const, inputs: [], outputs: [{ type: "uint256" as const }] })),
+  ...["heartbeatTimeoutSec", "lastHeartbeat", "checksFunded"].map((name) => ({ type: "function" as const, name, stateMutability: "view" as const, inputs: [], outputs: [{ type: "uint256" as const }] })),
   { type: "function" as const, name: "heartbeat", stateMutability: "nonpayable" as const, inputs: [], outputs: [] },
 ] as const;
 const USER_PLAN_ABI = [
   ...["active", "paused"].map((name) => ({ type: "function" as const, name, stateMutability: "view" as const, inputs: [], outputs: [{ type: "bool" as const }] })),
-  ...["heartbeatTimeoutSec", "lastHeartbeat"].map((name) => ({ type: "function" as const, name, stateMutability: "view" as const, inputs: [], outputs: [{ type: "uint256" as const }] })),
+  ...["heartbeatTimeoutSec", "lastHeartbeat", "checksFunded"].map((name) => ({ type: "function" as const, name, stateMutability: "view" as const, inputs: [], outputs: [{ type: "uint256" as const }] })),
   { type: "function" as const, name: "agent", stateMutability: "view" as const, inputs: [], outputs: [{ type: "address" as const }] },
 ] as const;
 const DCA_VAULT_ABI = [
@@ -316,6 +316,12 @@ export function createRuntime(log: (s: string) => void): AgentRuntime {
     if (id) idCache.set(k, id);
     return id;
   }
+  async function hasUserName(evm: string): Promise<boolean> {
+    const u = walletDep?.users;
+    if (!u) return false;
+    const node = (await ensPub.readContract({ address: u.contract as Address, abi: RUNWAY_USERS_ABI, functionName: "nodeOf", args: [evm as Address] }).catch(() => null)) as string | null;
+    return !!node && !/^0x0{64}$/.test(node);
+  }
   const wallet: Ports["wallet"] =
     account && (walletDep?.dcaVault || factoryAddr)
       ? {
@@ -345,10 +351,13 @@ export function createRuntime(log: (s: string) => void): AgentRuntime {
                 if (treasury === boardTreasuryEvm || out.get(treasury)?.plan) continue;
                 const read = (fn: string) => hed.readContract({ address: planAddr, abi: USER_PLAN_ABI, functionName: fn } as never) as Promise<unknown>;
                 const ag = ((await read("agent").catch(() => "")) as string).toLowerCase();
-                if (ag !== account.address.toLowerCase()) continue; // someone else's agent
-                const [active, paused, hb, last] = await Promise.all([read("active"), read("paused"), read("heartbeatTimeoutSec"), read("lastHeartbeat")]);
+                const mine = ag === account.address.toLowerCase();
+                // someone else's agent: a Runway Protect client, served only if they hold a users.<root> name
+                if (!mine && !(await hasUserName(treasury))) continue;
+                const [active, paused, hb, last, funded] = await Promise.all([read("active"), read("paused"), read("heartbeatTimeoutSec"), read("lastHeartbeat"), read("checksFunded").catch(() => 0n)]);
                 const id = (await idOf("contracts", planAddr)) ?? planAddr;
-                get(treasury).plan = { id, address: planAddr, active: active as boolean, paused: paused as boolean, heartbeatTimeoutSec: Number(hb), lastHeartbeat: Number(last) };
+                get(treasury).plan = { id, address: planAddr, active: active as boolean, paused: paused as boolean, heartbeatTimeoutSec: Number(hb), lastHeartbeat: Number(last), checksFunded: Number(funded) };
+                if (!mine) get(treasury).client = true;
                 if (out.size >= 50) break;
               }
             }

@@ -237,6 +237,7 @@ function Protect({ cfg, me, evm, tx, onDone }: { cfg: Cfg; me: Record<string, un
   const [busy, setBusy] = useState(false);
   const [funding, setFunding] = useState<"allowance" | "escrow">("allowance");
   const [gasHbar, setGasHbar] = useState(15);
+  const [ownAgent, setOwnAgent] = useState("");
   const [steps, setSteps] = useState<Step[]>([]);
   const hs = (k: string, id: string) => `${cfg.hashscan}/${k}/${id}`;
 
@@ -268,7 +269,7 @@ function Protect({ cfg, me, evm, tx, onDone }: { cfg: Cfg; me: Record<string, un
     const set = (i: number, s: Partial<Step>) => setSteps((prev) => prev.map((x, j) => (j === i ? { ...x, ...s } : x)));
     let i = 0;
     try {
-      const d = (await (await fetch("/api/me/deploy", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ evm, plan: sug.plan, funding }) })).json()) as { data?: Hex; planHash?: Hex; budgetTinybar?: string; error?: string };
+      const d = (await (await fetch("/api/me/deploy", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ evm, plan: sug.plan, funding, ...(ownAgent ? { agent: ownAgent } : {}) }) })).json()) as { data?: Hex; planHash?: Hex; budgetTinybar?: string; error?: string };
       if (!d.data || !d.planHash) throw new Error(d.error ?? "no deploy data");
       set(i, { state: "run" });
       const dep = await tx(cfg.hederaChainId, { to: undefined as unknown as Address, data: d.data, gas: 9_000_000n });
@@ -381,10 +382,15 @@ function Protect({ cfg, me, evm, tx, onDone }: { cfg: Cfg; me: Record<string, un
                         <option value="escrow">escrow (HBAR moves into the plan)</option>
                       </select>
                     </Field>
+                    <Field label="Plan agent (Runway Protect: your own agent's 0x address; empty = Runway)">
+                      <input className={input} value={ownAgent} onChange={(e) => setOwnAgent(e.target.value.trim())} placeholder="0x… (optional)" />
+                    </Field>
                     <Field label="HBAR for scheduled checks">
                       <input className={input} type="number" min={5} value={gasHbar} onChange={(e) => setGasHbar(Number(e.target.value))} />
                     </Field>
-                    <Button onClick={deploy}>Sign: deploy and activate</Button>
+                    <Button disabled={!!ownAgent && !/^0x[0-9a-fA-F]{40}$/.test(ownAgent)} onClick={deploy}>
+                      Sign: deploy and activate
+                    </Button>
                   </div>
                 ) : null}
               </>
