@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { hashscan, mirrorMessage } from "@/lib/links";
 import { FILTERS, type Filter } from "@/lib/log";
 import { webConfig } from "@/lib/server/config";
-import { getLogPage, TOPICS, type TopicName } from "@/lib/server/log-data";
+import { getLogPage, topicFor, TOPICS, type TopicName } from "@/lib/server/log-data";
 import { getDemand } from "@/lib/server/profile-data";
 
 export const dynamic = "force-dynamic";
@@ -43,8 +43,10 @@ async function Demand() {
 
 export default async function LogPage({ searchParams }: Search) {
   const sp = await searchParams;
-  const topic: TopicName = (TOPICS as readonly string[]).includes(sp.topic ?? "") ? (sp.topic as TopicName) : "decisions";
   const filter: Filter = sp.filter && sp.filter in FILTERS ? (sp.filter as Filter) : "all";
+  const asked: TopicName = (TOPICS as readonly string[]).includes(sp.topic ?? "") ? (sp.topic as TopicName) : "decisions";
+  // a filter always opens the topic its messages live on (swaps on "governance" was always empty)
+  const topic = topicFor(filter, asked);
   const before = sp.before && /^\d+$/.test(sp.before) ? Number(sp.before) : null;
   const c = webConfig();
   const hs = c.constants.hedera.hashscanUrl;
