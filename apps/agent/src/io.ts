@@ -16,6 +16,7 @@ import { BURN_WINDOW_SEC } from "./engine/burn.js";
 import type { TreasuryObservation } from "./engine/cycle.js";
 import { DEFAULT_GEMINI_MODEL, geminiJson, geminiProposer } from "./engine/gemini.js";
 import { anthropicJson, anthropicProposer, DEFAULT_LLM_MODEL, llmProvider } from "./engine/llm.js";
+import { DEFAULT_NVIDIA_MODEL, nvidiaJson, nvidiaProposer } from "./engine/nvidia.js";
 import type { JsonCaller } from "./engine/structured.js";
 import type { FeedReading } from "./engine/price.js";
 import type { LoggedMessage } from "./state.js";
@@ -196,15 +197,17 @@ export function createRuntime(log: (s: string) => void): AgentRuntime {
     return { txs, complete: path === null };
   }
 
-  // LLM_PROVIDER (gemini | anthropic) says which API LLM_API_KEY belongs to; unset, it is detected from the key
-  // (Google AI Studio keys start with AIza). LLM_MODEL overrides the provider's default model.
-  const provider = env.LLM_API_KEY ? ((env.LLM_PROVIDER as "gemini" | "anthropic" | undefined) ?? llmProvider(env.LLM_API_KEY)) : null;
-  const llmModel = env.LLM_MODEL ?? (provider === "gemini" ? DEFAULT_GEMINI_MODEL : DEFAULT_LLM_MODEL);
+  // LLM_PROVIDER (gemini | anthropic | nvidia) says which API LLM_API_KEY belongs to; unset, it is detected from the
+  // key (Google AI Studio "AIza…", NVIDIA "nvapi-…"). LLM_MODEL overrides the provider's default model.
+  const provider = env.LLM_API_KEY ? ((env.LLM_PROVIDER as "gemini" | "anthropic" | "nvidia" | undefined) ?? llmProvider(env.LLM_API_KEY)) : null;
+  const llmModel = env.LLM_MODEL ?? (provider === "gemini" ? DEFAULT_GEMINI_MODEL : provider === "nvidia" ? DEFAULT_NVIDIA_MODEL : DEFAULT_LLM_MODEL);
   const propose = !env.LLM_API_KEY
     ? null
     : provider === "gemini"
       ? geminiProposer({ apiKey: env.LLM_API_KEY, model: llmModel })
-      : anthropicProposer({ apiKey: env.LLM_API_KEY, model: llmModel });
+      : provider === "nvidia"
+        ? nvidiaProposer({ apiKey: env.LLM_API_KEY, model: llmModel })
+        : anthropicProposer({ apiKey: env.LLM_API_KEY, model: llmModel });
   const treasuryId = deployment.treasury?.id ?? null;
 
   // ---- execution paths (Phase 14) ----
@@ -522,7 +525,13 @@ export function createRuntime(log: (s: string) => void): AgentRuntime {
     mode: account ? "active" : "read-only",
     ensName,
     llm: provider ? `${provider}:${llmModel}` : "off",
-    llmJson: !env.LLM_API_KEY ? null : provider === "gemini" ? geminiJson({ apiKey: env.LLM_API_KEY, model: llmModel, timeoutMs: 60_000 }) : anthropicJson({ apiKey: env.LLM_API_KEY, model: llmModel, timeoutMs: 60_000 }),
+    llmJson: !env.LLM_API_KEY
+      ? null
+      : provider === "gemini"
+        ? geminiJson({ apiKey: env.LLM_API_KEY, model: llmModel, timeoutMs: 60_000 })
+        : provider === "nvidia"
+          ? nvidiaJson({ apiKey: env.LLM_API_KEY, model: llmModel, timeoutMs: 60_000 })
+          : anthropicJson({ apiKey: env.LLM_API_KEY, model: llmModel, timeoutMs: 60_000 }),
     readPolicy: () => reader.readPolicy(ensName),
     readText: (k) => reader.text(ensName, k),
     async writeTexts(records) {

@@ -69,7 +69,7 @@ export function anthropicProposer(c: LlmConfig): (context: unknown) => Promise<L
   };
 }
 
-/** Provider from the key's shape: Google AI Studio keys start with "AIza"; anything else is sent to Anthropic. */
-export function llmProvider(apiKey: string): "gemini" | "anthropic" {
-  return apiKey.startsWith("AIza") ? "gemini" : "anthropic";
+/** Provider from the key's shape: Google AI Studio "AIza…", NVIDIA API Catalog "nvapi-…"; anything else is Anthropic. */
+export function llmProvider(apiKey: string): "gemini" | "anthropic" | "nvidia" {
+  return apiKey.startsWith("AIza") ? "gemini" : apiKey.startsWith("nvapi-") ? "nvidia" : "anthropic";
 }

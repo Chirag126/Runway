@@ -81,7 +81,7 @@ export const ENV_SCHEMAS = {
   /** Price the example seller charges per request, tinybar (default 10000000 = 0.1 HBAR). */
   SELLER_PRICE_TINYBAR: z.string().regex(/^[1-9]\d{0,12}$/, "expected tinybar as a positive integer"),
   /** Which LLM API LLM_API_KEY belongs to. Unset: detected from the key (AIza... = gemini, else anthropic). */
-  LLM_PROVIDER: z.enum(["gemini", "anthropic"]),
+  LLM_PROVIDER: z.enum(["gemini", "anthropic", "nvidia"]),
   /** Model id for decision proposals (defaults: gemini-3.5-flash for AI Studio keys, else claude-haiku-5-5). */
   LLM_MODEL: z.string().regex(/^[a-z0-9.-]+$/, "expected a model id like gemini-3.5-flash"),
   COINGECKO_API_KEY: nonEmpty,
