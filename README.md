@@ -72,6 +72,8 @@ Most AI agents fail exactly when they are needed: in a crash, servers go down, R
 are unreachable. An agent that has to be *online* to protect a treasury is a single point of failure. Runway moves
 the decision **ahead of the outage** and the execution **onto Hedera**.
 
+ENSv2 is the plan's **source of truth:** the board's limits and the approved plan hash live in runwayagent.eth, so the contract can only run the exact plan the board signed, and live.runwayagent.eth keeps serving the treasury's real runway through CCIP-Read while the **agent is down**.
+
 | When | What decides | What happens |
 |---|---|---|
 | **Calm times** | The agent (LLM + deterministic planner) | Drafts crisis plans, stress-tests each one against six crash scenarios (one of them: the agent is dead) with the contract's own evaluator, publishes the best draft to ENS |
