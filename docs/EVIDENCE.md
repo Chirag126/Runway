@@ -106,27 +106,33 @@ Filled from `packages/config/deployments/testnet.json` and the script output.
 - `forge test` — `PlanEvaluatorVectorsTest` (all shared vectors), `RunwayPlanTest` (activation rights, early/double
   no-op, crash execution to the treasury, FALLBACK after heartbeat timeout, failed-swap rollback, stale oracle,
   pause, adaptive interval, low gas, escrow, retire, registry).
-- `pnpm plan:deploy` output: plan hash, contract IDs, on-chain field diff = empty, non-treasury activation reverts
-  (fill in after the run).
+- `pnpm plan:deploy`: v1 `0.0.11723569` (`0x66459bd9…01fd70`), v2 `0.0.11723712` (`0x6d3b031c…b51d4`), v3
+  `0.0.11729685` (`0x81e37420…00f9f7`); plan files in `packages/config/deployments/plans/`; see section 11.
 
 ## 7. Phase 8 proofs
 
-- `pnpm plan go`: allowance schedule, activatePlan schedule (executed as the treasury: SUCCESS), arm tx, the
-  first self-fired check (schedule id + executed timestamp). Fill in after the run.
-- `pnpm plan break-test`: pause schedule, broken-chain evidence, unpause schedule, watchdog re-arm tx, restored
-  self-fired check. Fill in after the run.
+- `pnpm plan go`: board-signed allowance + `activatePlan` schedules executed as the treasury, then the first
+  self-fired check. The v3 plan has since booked 26+ checks on its own ([HashScan](https://hashscan.io/testnet/contract/0.0.11729685)).
+- `pnpm plan break-test`: passed on testnet (pause, broken chain, unpause, watchdog re-arm, restored self-fired
+  check). `pnpm plan status` shows the live chain state at any time.
 
 ## 8. Phase 9 proofs (Sepolia)
 
-- `pnpm ens:setup`: transfer tx (if any), resolver + UserRegistry proxy deploy txs, ONE Safe batch tx, agent
-  `report.status` write tx, the denied calls' error names, and Universal Resolver read-back with `policy-hash`
-  verified. Fill in after the run (Etherscan links are printed).
+| Proof | Value |
+|---|---|
+| `runwayagent.eth` transferred to the board Safe `0x6E915b09aFD407B6670e1eeE626e90e18eB09bc2` | [0xcb8f0a93…ef518d](https://sepolia.etherscan.io/tx/0xcb8f0a9395fc5149a8d0ccca23b1ed18896e4a9ec77b6561f0ddd6d52eef518d) |
+| PermissionedResolver `0x4C0fC82ca625FcC79aeE314A26BCD399214aC956` + subregistry `0xF89F0f9dC2252fEF462BfA86f2001F850dB732DC` | deploy [0xd8a5f717…9fc62d](https://sepolia.etherscan.io/tx/0xd8a5f7170357f3b68c6983f3482d4c9bd671b78192ca408dca01a687529fc62d) |
+| Safe batch #0 (6 calls: records, roles) | [0x3f4b09d4…cc009d4](https://sepolia.etherscan.io/tx/0x3f4b09d4b8535d886b303619893c1f334a1c3a3775deed2d61680cee82c009d4) |
+| Agent role test: wrote `report.status` | [0x01fe31fa…bb56e4e](https://sepolia.etherscan.io/tx/0x01fe31fa05392344c66d1697971e336799821cb712f2c5f7abdbb5ab4bb56e4e) |
+| Agent role test: `max-trade` denied | reverts `EACUnauthorizedAccountRoles` (simulated, recorded in deployments) |
 
 ## 9. Phase 10 proofs (Sepolia + Hedera testnet)
 
-- `pnpm ens:identity`: the Safe tx writing the identity records, the 3 consents VERIFIED (ecrecover against the
-  Hedera board accounts), signer match OK vs the 2-of-3 treasury key, the simulated mismatch REFUSED and logged
-  to HCS governance (sequence + HashScan link), and the identity records resolving. Fill in after the run.
+| Proof | Value |
+|---|---|
+| ENSIP-28 identity records + 3 consents (Safe batch #1) | [0xed36c3ba…6f342](https://sepolia.etherscan.io/tx/0xed36c3bafa6c994c22fc5e52d85736c6530c27307df52e4afabac86c5f16f342); binding verified 2026-12-04T06:12:19Z; consents expire at unix 1811916723 |
+| Signer match vs the 2-of-3 treasury key | OK (dashboard: "3 of 3 consents verified · signers match") |
+| Simulated mismatch refused and logged | HCS governance `0.0.11718232`, sequence 1, tx `0.0.11713608@1796364732.456420909` |
 
 ## 10. Verify runs
 
@@ -135,3 +141,55 @@ Run `pnpm verify:network` twice and paste `.verify/testnet-latest.md` below each
 <!-- paste verify run 1 here -->
 
 <!-- paste verify run 2 here -->
+
+## 11. Proofs from Phases 11–22 and the demo
+
+### Hedera testnet deployments
+
+| Item | ID / address | Creation tx |
+|---|---|---|
+| Treasury 2-of-3 | `0.0.11718021` | `0.0.11044318@1796326938.945508817` |
+| HCS topics | decisions `0.0.11718228` · plans `0.0.11718230` · governance `0.0.11718232` | `0.0.11044318@1796327714.114929813` · `…715.145452167` · `…714.723920888` |
+| rtUSD (USDC stand-in) | `0.0.11728533` | `0.0.11044318@1796387946.817728065` |
+| WHBAR/rtUSD SaucerSwap V1 pool | `0xae2becebd0a6287c03b7ba36694ddecfbc13e6d0` | `0x944b69b5…51e697`, seeded at $0.04881162 |
+| OracleGuard / SwapGuard / BoardSwap | `0.0.11728561` / `0.0.11728562` / `0.0.11728563` | `0x00cd6bfd…adfa5c` / `0xbe6568e9…ecf4d4` / `0x2e1addb5…aecd71` |
+| Board HBAR allowance probe (HIP-906, direct) | rc 22 / 22 | `0x7ab9063d…cbd0` |
+| PlanFactory | `0.0.11723568` | `0xe52c4435…df9509` |
+| RunwayPlan v1 / v2 / v3 | `0.0.11723569` / `0.0.11723712` / **`0.0.11729685`** | v3 `0x81e37420…00f9f7`, registered `0x2e193aa4…0245f`, plan hash `0x095020bd…1e707e` |
+| DcaVault + its OracleGuard | `0.0.11733638` + `0.0.11733637` | `0x7f92da5b…5db6` / `0x83ad6777…f14c` |
+
+### ENS and identity (Sepolia)
+
+| Item | Value |
+|---|---|
+| RunwayOffchainResolver for `live.runwayagent.eth` (CCIP-Read) | `0x0f44e9c83277b98cb5cb4c64d7c9b28b540135f5`, [deploy](https://sepolia.etherscan.io/tx/0xfcd25dbb7a24688c63d617621628990f838154a88ce20d0d6e6eb270bc875836), gateway signer `0xf794C51Ad9A51aD999Ef0dB1F3dba1109F32a8fD` |
+| `pnpm ens:live --check` | resolves `runway`, `runway.stressed`, `runway.target`, `runway.inputs`, `runway.asof`, `runway.status`, `runway.updated` through the Universal Resolver with the signature verified (shown in the demo video) |
+| RunwayUsers + `users.runwayagent.eth` | `0xbae06c7a631857395be34811319fbdc6ec38afa4`, registry `0xd206711B3AD2e9C0a9Da7299D1d9E5ff0667bf70`, [Safe tx](https://sepolia.etherscan.io/tx/0x07f844529b468a7658bd2f8c6d9d65a854a9376d37a5d290ed8f7173fe5b61ca) |
+| ERC-8004 agent #11634 | registry `0x8004A818BFB912233c491871b3d84c89A494BD9e`, [tx](https://sepolia.etherscan.io/tx/0x362478e9d9e48e838a61ef75bc9202169012e0a8b6b68316abc23e0a5892e204) |
+| ENSIP-25 link on `runwayagent.eth` | `agent-registration[0x0001000003aa36a7148004a818bfb912233c491871b3d84c89a494bd9e][11634]` = 1, [tx](https://sepolia.etherscan.io/tx/0x1a1c63d933e8eeb24098cda0d6aac8feb51cc39fb4a96784c1175d272703c97b) |
+
+### Agent activity (HCS)
+
+| Proof | Where |
+|---|---|
+| Decisions with stress result and LLM outcome | topic `0.0.11718228`, type `decision` (Log → decisions) |
+| x402 purchases (receipts, skips with reasons) | topic `0.0.11718228`, types `purchase-intent`, `purchase-receipt`, `purchase-skipped` |
+| Swaps executed and board-scheduled | topic `0.0.11718228`, types `swap-executed`, `swap-scheduled` (with schedule IDs) |
+| Heartbeats | topic `0.0.11718230`, type `heartbeat-sent` |
+| No duplicate records | `pnpm agent:audit` |
+
+### The outage, on-chain (demo)
+
+The agent (`runway-agent`) was suspended on Render. The staged demo plan `0.0.11744001`
+(`0x0d37e2a18a60b85bf40356727545186cbb9d94a0`, FALLBACK trigger set 2% above the reference price, testnet only,
+labelled "STAGED OUTAGE DEMO" in its summary) kept running on Hedera's schedule service:
+
+| Check | Result |
+|---|---|
+| Check #6, 2026-12-05T11:56:55Z | `rules: NOT_TRIGGERED, EXECUTE` → **sold 0.3000 HBAR for 0.0134 rtUSD** (tranche 2) |
+| Transaction | [HashScan 1796471815.064913198](https://hashscan.io/testnet/transaction/1796471815.064913198), EVM hash `0x95edae9dda06e8018ce70e466e937338baf073835fb0fd22daa6110190ddf693` |
+| Decoded | `pnpm plan:events --plan 0x0d37e2a18a60b85bf40356727545186cbb9d94a0` |
+
+Meanwhile `/n/runwayagent.eth` and `live.runwayagent.eth` kept answering from chain data ("agent unreachable"), and
+the price guard rejected an off-band pool price (`DEX_BAND`) instead of trading on it.
+
