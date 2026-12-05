@@ -61,7 +61,17 @@ export async function PlanCard() {
   if (v.state !== "ok") return <NotOk title="Crisis plan (on Hedera)" value={v} />;
   const p = v.data;
   const t = now();
-  const status = !p.active ? <Badge variant="outline">not active</Badge> : p.paused ? <Badge variant="warning">paused</Badge> : <Badge>self-scheduling</Badge>;
+  // Overdue by > 10 min with no check run: the HSS chain stopped (e.g. gas ran low); anyone can re-arm with check().
+  const stalled = p.active && !p.paused && !!p.nextCheckAt && t - p.nextCheckAt > 600;
+  const status = !p.active ? (
+    <Badge variant="outline">not active</Badge>
+  ) : p.paused ? (
+    <Badge variant="warning">paused</Badge>
+  ) : stalled ? (
+    <Badge variant="warning">stalled: re-arm pending</Badge>
+  ) : (
+    <Badge>self-scheduling</Badge>
+  );
   return (
     <StatusCard title="Crisis plan (on Hedera)" badge={status}>
       <p className="text-lg font-semibold">
@@ -70,10 +80,14 @@ export async function PlanCard() {
       <Row label="Contract">
         <Ext href={hashscan(hs(), "contract", p.id)}>{p.id}</Ext>
       </Row>
-      <Row label="Next check">{p.active && !p.paused && p.nextCheckAt ? ago(p.nextCheckAt, t) : "—"}</Row>
+      <Row label="Next check">{p.active && !p.paused && p.nextCheckAt ? `${stalled ? "overdue, was due " : ""}${ago(p.nextCheckAt, t)}` : "—"}</Row>
       <Row label="Gas left">{fmtHbar(p.gasTinybar)}</Row>
       <Row label="Plan hash">{short(p.hash, 10, 6)}</Row>
-      <p className="mt-2 text-xs text-muted-foreground">Runs on Hedera&apos;s schedule service whether or not the Runway agent is online.</p>
+      <p className="mt-2 text-xs text-muted-foreground">
+        {stalled
+          ? "No scheduled check fired on time. check() is permissionless: the agent's watchdog (or anyone, via pnpm plan arm) restarts the chain."
+          : "Runs on Hedera's schedule service whether or not the Runway agent is online."}
+      </p>
     </StatusCard>
   );
 }

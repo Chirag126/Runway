@@ -27,10 +27,12 @@ export interface AgentState {
   latestNews: NewsSignal | null;
   /** per-seller outcomes, for seller scores */
   sellerReceipts: SellerReceipt[];
+  /** board-approval schedules this agent created (swap-scheduled), so a new one is not stacked on an open one */
+  openSchedules: { scheduleId: string; notAfter: number }[];
 }
 
 export function emptyState(): AgentState {
-  return { done: new Set(), lastHeartbeatBucket: new Map(), cursor: new Map(), messages: 0, readings: [], receipts: [], latestSignal: null, latestNews: null, sellerReceipts: [] };
+  return { done: new Set(), lastHeartbeatBucket: new Map(), cursor: new Map(), messages: 0, readings: [], receipts: [], latestSignal: null, latestNews: null, sellerReceipts: [], openSchedules: [] };
 }
 
 export interface LoggedMessage {
@@ -56,6 +58,10 @@ export function applyMessages(s: AgentState, msgs: LoggedMessage[], agentId: str
     }
     if (m.envelope.type === "decision") addReading(s, m.envelope.payload);
     if (m.envelope.type === "purchase-receipt") addReceipt(s, m.envelope.payload);
+    if (m.envelope.type === "swap-scheduled") {
+      const p = m.envelope.payload as { scheduleId?: unknown; notAfter?: unknown };
+      if (typeof p.scheduleId === "string" && typeof p.notAfter === "number") s.openSchedules.push({ scheduleId: p.scheduleId, notAfter: p.notAfter });
+    }
   }
   return s;
 }

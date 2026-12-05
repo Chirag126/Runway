@@ -57,7 +57,8 @@ test("execution items: summaries and on-chain refs from HCS payloads", () => {
 
 test("explorer links", () => {
   assert.equal(hashscan("https://hashscan.io/testnet/", "account", "0.0.11718021"), "https://hashscan.io/testnet/account/0.0.11718021");
-  assert.equal(hashscan("https://hashscan.io/testnet", "transaction", "0.0.1@2.3"), "https://hashscan.io/testnet/transaction/0.0.1@2.3");
+  assert.equal(hashscan("https://hashscan.io/testnet", "transaction", "0.0.1@2.3"), "https://hashscan.io/testnet/transaction/0.0.1-2-3");
+  assert.equal(hashscan("https://hashscan.io/testnet", "transaction", "0.0.11713608@1796457799.890168035"), "https://hashscan.io/testnet/transaction/0.0.11713608-1796457799-890168035");
   assert.equal(etherscan("sepolia", "tx", "0xabc"), "https://sepolia.etherscan.io/tx/0xabc");
   assert.equal(etherscan("mainnet", "address", "0xabc"), "https://etherscan.io/address/0xabc");
   assert.equal(mirrorMessage("https://testnet.mirrornode.hedera.com", "0.0.7", 3), "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.7/messages/3");

@@ -27,7 +27,7 @@ export const FILTERS = {
   purchases: ["purchase-intent", "purchase-receipt", "purchase-skipped"],
   swaps: ["swap-intent", "swap-executed", "swap-scheduled", "swap-refused"],
   dca: ["dca-intent", "dca-executed", "dca-skipped"],
-  plans: ["plan-deployed", "plan-activated", "plan-superseded", "plan-executed", "heartbeat-sent", "heartbeat-withheld"],
+  plans: ["plan-deployed", "plan-activated", "plan-superseded", "plan-executed", "heartbeat-sent", "heartbeat-withheld", "plan-rearmed"],
 } as const;
 export type Filter = keyof typeof FILTERS;
 

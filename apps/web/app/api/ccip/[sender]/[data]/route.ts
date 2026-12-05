@@ -15,17 +15,23 @@ export const dynamic = "force-dynamic";
 const TTL_SEC = 300;
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "content-type" };
 
+// /health is cached 20 s. A failed fetch (Render free tier: a cold start can take ~30-50 s) keeps the last good
+// answer for up to 10 min before the gateway reports "agent unreachable", so one slow wake-up is not an outage.
+const STALE_OK_MS = 10 * 60_000;
 let cache: { at: number; health: AgentHealth | null } | null = null;
+let lastGood: { at: number; health: AgentHealth } | null = null;
 async function agentHealth(url: string): Promise<AgentHealth | null> {
   const now = Date.now();
   if (cache && now - cache.at < 20_000) return cache.health;
   let health: AgentHealth | null = null;
   try {
-    const r = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(8_000) });
+    const r = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
     if (r.ok) health = (await r.json()) as AgentHealth;
   } catch {
     health = null;
   }
+  if (health) lastGood = { at: now, health };
+  else if (lastGood && now - lastGood.at < STALE_OK_MS) health = lastGood.health;
   cache = { at: now, health };
   return health;
 }

@@ -6,7 +6,7 @@ import { accountOf } from "@/lib/server/wallet";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
-  const b = (await req.json().catch(() => null)) as { evm?: string; protectHbar?: number; custom?: unknown } | null;
+  const b = (await req.json().catch(() => null)) as { evm?: string; protectHbar?: number; custom?: unknown; demo?: boolean } | null;
   if (!b?.evm || !/^0x[0-9a-fA-F]{40}$/.test(b.evm)) return Response.json({ error: "evm address required" }, { status: 400 });
   if (typeof b.protectHbar !== "number" || !(b.protectHbar > 0) || b.protectHbar > 1e9) return Response.json({ error: "protectHbar must be a positive number" }, { status: 400 });
   const health = process.env.AGENT_HEALTH_URL;
@@ -19,7 +19,7 @@ export async function POST(req: Request) {
     const r = await fetch(health.replace(/\/health$/, "/plan"), {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ account: acct.id, protectTinybar: protectTinybar.toString(), ...(b.custom !== undefined ? { custom: b.custom } : {}) }),
+      body: JSON.stringify({ account: acct.id, protectTinybar: protectTinybar.toString(), ...(b.custom !== undefined ? { custom: b.custom } : {}), ...(b.demo === true ? { demo: true } : {}) }),
       signal: AbortSignal.timeout(90_000),
     });
     const j = await r.json().catch(() => ({ error: `agent answered HTTP ${r.status}` }));

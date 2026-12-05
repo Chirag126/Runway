@@ -275,15 +275,25 @@ export async function myRunway(evm: string): Promise<MyRunway> {
   }
   // this user's HCS records (tagged with payload.user)
   const me = evm.toLowerCase();
-  for (const name of ["decisions", "plans"] as const) {
-    const id = d?.topics?.[name]?.id;
-    if (!id) continue;
-    for (const msg of await m.listTopicMessages(id, 0, 10).catch(() => [])) {
-      const e = decodeMirrorMessage(msg.message);
-      if (!e || (e.payload as { user?: string }).user !== me) continue;
-      out.executions.push(executionItem(name, id, msg.sequence_number, e.type, e.ts, e.payload));
-    }
-  }
+  // Newest first, at most 2 pages of 100 per topic, both topics in parallel (the oldest-first walk took seconds
+  // and showed the oldest records, not the latest).
+  await Promise.all(
+    (["decisions", "plans"] as const).map(async (name) => {
+      const id = d?.topics?.[name]?.id;
+      if (!id) return;
+      let path: string | null = `/api/v1/topics/${id}/messages?order=desc&limit=100`;
+      for (let page = 0; path && page < 2; page++) {
+        const r: { messages: { sequence_number: number; message: string }[]; links?: { next: string | null } } | null = await m.get<{ messages: { sequence_number: number; message: string }[]; links?: { next: string | null } }>(path).catch(() => null);
+        if (!r) break;
+        for (const msg of r.messages) {
+          const e = decodeMirrorMessage(msg.message);
+          if (!e || (e.payload as { user?: string }).user !== me) continue;
+          out.executions.push(executionItem(name, id, msg.sequence_number, e.type, e.ts, e.payload));
+        }
+        path = r.links?.next ?? null;
+      }
+    }),
+  );
   out.executions.sort((a, b) => b.at.localeCompare(a.at));
   return out;
 }

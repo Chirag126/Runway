@@ -5,7 +5,13 @@ export type HashscanKind = "account" | "contract" | "token" | "topic" | "transac
 /** HashScan link. `base` is the network's hashscanUrl (https://hashscan.io/testnet). Transactions: a Hedera
  *  transaction id (0.0.x@s.ns) or an EVM transaction hash (0x...). */
 export function hashscan(base: string, kind: HashscanKind, id: string): string {
-  return `${base.replace(/\/$/, "")}/${kind}/${id}`;
+  return `${base.replace(/\/$/, "")}/${kind}/${kind === "transaction" ? txLoc(id) : id}`;
+}
+
+/** HashScan does not resolve the SDK form `0.0.x@s.ns` (empty page); it takes the mirror form `0.0.x-s-ns`. */
+export function txLoc(id: string): string {
+  const m = /^(\d+\.\d+\.\d+)@(\d+)\.(\d+)$/.exec(id.trim());
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : id;
 }
 
 /** One HCS message as the mirror node serves it (GET /api/v1/topics/{topicId}/messages/{sequenceNumber}). */

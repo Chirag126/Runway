@@ -4,13 +4,14 @@
 // the DCA vault, the ENS chain (Sepolia) for <label>.users.<root>. The server only reads chains and builds deploy
 // calldata; it never holds a key.
 import { useAppKit, useAppKitAccount } from "@reown/appkit/react";
-import { getAccount, sendTransaction, switchChain, waitForTransactionReceipt } from "@wagmi/core";
+import { estimateGas, getAccount, getBalance, getGasPrice, sendTransaction, switchChain, waitForTransactionReceipt } from "@wagmi/core";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { encodeFunctionData, type Address, type Hex } from "viem";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ensureWallet } from "@/components/wallet/wallet-connect";
+import { hashscan, type HashscanKind } from "@/lib/links";
 
 type Cfg = {
   network: "testnet" | "mainnet";
@@ -119,13 +120,41 @@ function MeInner({ projectId, network }: { projectId: string; network: "testnet"
   }, [evm]);
   useEffect(refresh, [refresh]);
 
-  /** Sign and wait, on a given chain, through AppKit's wagmi config. */
+  /**
+   * Sign and wait, on a given chain, through AppKit's wagmi config. `gas` is a ceiling: the limit sent is the
+   * node's estimate + 25% (Hedera bills at least 80% of the limit, so a loose fixed limit costs real HBAR).
+   * `fixedGas` skips the estimate (precompile calls such as HTS approve, which relays under-estimate).
+   * Before sending, the worst-case fee + value is checked against the wallet balance with a readable error.
+   */
   const tx = useCallback(
-    async (chainId: number, req: { to: Address; data?: Hex; value?: bigint; gas?: bigint }) => {
+    async (chainId: number, req: { to: Address; data?: Hex; value?: bigint; gas?: bigint; fixedGas?: boolean }) => {
       const config = await ensureWallet(projectId, network);
       if (!config) throw new Error("wallet not ready");
       if (getAccount(config).chainId !== chainId) await switchChain(config, { chainId });
-      const hash = await sendTransaction(config, { to: req.to, data: req.data, value: req.value, gas: req.gas, chainId });
+      const from = getAccount(config).address;
+      let gas = req.gas;
+      if (!req.fixedGas && from) {
+        try {
+          const est = await estimateGas(config, { account: from, to: req.to, data: req.data, value: req.value, chainId });
+          const padded = (est * 125n) / 100n;
+          gas = req.gas && padded > req.gas ? req.gas : padded;
+        } catch {
+          /* keep the ceiling: the node could not estimate (e.g. it would revert); the wallet shows the error */
+        }
+      }
+      if (from && gas) {
+        try {
+          const [bal, price] = await Promise.all([getBalance(config, { address: from, chainId }), getGasPrice(config, { chainId })]);
+          const need = gas * price + (req.value ?? 0n);
+          if (bal.value < need) {
+            const f = (v: bigint) => (Number(v / 10n ** 12n) / 1e6).toFixed(2);
+            throw new Error(`not enough ${bal.symbol}: this step can cost up to ${f(need)}, the wallet holds ${f(bal.value)}. Top up and retry.`);
+          }
+        } catch (e) {
+          if (e instanceof Error && e.message.startsWith("not enough")) throw e;
+        }
+      }
+      const hash = await sendTransaction(config, { to: req.to, data: req.data, value: req.value, gas, chainId });
       const r = await waitForTransactionReceipt(config, { hash, chainId, timeout: 180_000 });
       if (r.status !== "success") throw new Error(`transaction reverted: ${hash}`);
       return { hash, receipt: r };
@@ -176,14 +205,16 @@ function MeInner({ projectId, network }: { projectId: string; network: "testnet"
   );
 }
 
-type Tx = (chainId: number, req: { to: Address; data?: Hex; value?: bigint; gas?: bigint }) => Promise<{ hash: Hex; receipt: { contractAddress?: Address | null } }>;
+type Tx = (chainId: number, req: { to: Address; data?: Hex; value?: bigint; gas?: bigint; fixedGas?: boolean }) => Promise<{ hash: Hex; receipt: { contractAddress?: Address | null } }>;
 type Me = { account?: { id: string; tinybar: string; stable6: string } | null; name?: { label: string; full: string; node: Hex; records: Record<string, string> } | null; plan?: Record<string, unknown> | null; dca?: Record<string, string | number | boolean> | null; executions?: { topic: string; topicId: string; sequence: number; type: string; at: string; summary: string; refs: { kind: string; id: string }[] }[]; drill?: Record<string, string | number> | null; priceE8?: string | null };
 
 function NameCard({ cfg, me, evm, tx, onDone }: { cfg: Cfg; me: Record<string, unknown> | null; evm: Address; tx: Tx; onDone: () => void }) {
   const m = me as Me | null;
   const [label, setLabel] = useState("");
   const [steps, setSteps] = useState<Step[]>([]);
-  if (m?.name) {
+  // While /api/me loads, `me` is null: show nothing rather than offering a claim for a name the wallet may own.
+  if (!m) return <p className="text-sm text-muted-foreground">Checking your name…</p>;
+  if (m.name) {
     return (
       <p className="text-sm">
         Your name: <span className="font-mono">{m.name.full}</span> <Badge variant="outline">owned by {short(evm)}</Badge>
@@ -239,13 +270,15 @@ function Protect({ cfg, me, evm, tx, onDone }: { cfg: Cfg; me: Record<string, un
   const [gasHbar, setGasHbar] = useState(15);
   const [ownAgent, setOwnAgent] = useState("");
   const [steps, setSteps] = useState<Step[]>([]);
-  const hs = (k: string, id: string) => `${cfg.hashscan}/${k}/${id}`;
+  const hs = (k: string, id: string) => hashscan(cfg.hashscan, k as HashscanKind, id);
 
-  const suggest = async (c: typeof DEFAULT_CUSTOM | null) => {
+  const [demo, setDemo] = useState(false);
+  const suggest = async (c: typeof DEFAULT_CUSTOM | null, asDemo = false) => {
     setBusy(true);
     setSug(null);
+    setDemo(asDemo);
     try {
-      const r = await fetch("/api/me/suggest", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ evm, protectHbar: amount, ...(c ? { custom: c } : {}) }) });
+      const r = await fetch("/api/me/suggest", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ evm, protectHbar: amount, ...(c ? { custom: c } : {}), ...(asDemo ? { demo: true } : {}) }) });
       setSug((await r.json()) as Suggestion);
     } catch (e) {
       setSug({ account: "", plan: null, source: null, considered: 0, passed: 0, errors: [msg(e)], report: null });
@@ -280,11 +313,11 @@ function Protect({ cfg, me, evm, tx, onDone }: { cfg: Cfg; me: Record<string, un
       await tx(cfg.hederaChainId, { to: cfg.planFactory as Address, data: encodeFunctionData({ abi: ABI.factory, functionName: "register", args: [plan] }), gas: 800_000n });
       set(i++, { state: "ok" });
       set(i, { state: "run" });
-      await tx(cfg.hederaChainId, { to: plan, value: BigInt(Math.round(gasHbar * 1e8)) * WEIBAR, gas: 100_000n });
+      await tx(cfg.hederaChainId, { to: plan, value: BigInt(Math.round(gasHbar * 1e8)) * WEIBAR, gas: 100_000n, fixedGas: true });
       set(i++, { state: "ok" });
       set(i, { state: "run" });
       const budget = BigInt(d.budgetTinybar ?? "0");
-      if (funding === "allowance") await tx(cfg.hederaChainId, { to: evm, data: encodeFunctionData({ abi: ABI.hbarFacade, functionName: "hbarApprove", args: [plan, budget] }), gas: 200_000n });
+      if (funding === "allowance") await tx(cfg.hederaChainId, { to: evm, data: encodeFunctionData({ abi: ABI.hbarFacade, functionName: "hbarApprove", args: [plan, budget] }), gas: 400_000n, fixedGas: true });
       else await tx(cfg.hederaChainId, { to: plan, data: encodeFunctionData({ abi: ABI.plan, functionName: "fundEscrow" }), value: budget * WEIBAR, gas: 200_000n });
       set(i++, { state: "ok", note: hbar(budget) });
       set(i, { state: "run" });
@@ -326,7 +359,18 @@ function Protect({ cfg, me, evm, tx, onDone }: { cfg: Cfg; me: Record<string, un
           <Button variant="outline" onClick={() => setCustom(custom ? null : DEFAULT_CUSTOM)}>
             {custom ? "Hide my own plan" : "Choose it myself"}
           </Button>
+          {cfg.network === "testnet" ? (
+            <Button variant="outline" disabled={busy || !(amount > 0)} onClick={() => suggest(null, true)} title="Fallback rule triggers at today's price: it sells one small tranche once Runway's heartbeat is older than the timeout">
+              Staged outage demo
+            </Button>
+          ) : null}
         </div>
+        {demo ? (
+          <p className="rounded-md border border-dashed p-2 text-xs text-muted-foreground">
+            Staged demo: the fallback rule fires at any price once Runway&apos;s heartbeat is older than the policy timeout. Deploy it, let a check show HEARTBEAT_FRESH, then stop the agent: after the
+            timeout the next scheduled check sells one small tranche (Executed on HashScan) with no agent online.
+          </p>
+        ) : null}
         {custom ? (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             {(Object.keys(DEFAULT_CUSTOM) as (keyof typeof DEFAULT_CUSTOM)[])
@@ -374,7 +418,7 @@ function Protect({ cfg, me, evm, tx, onDone }: { cfg: Cfg; me: Record<string, un
                     ))}
                   </tbody>
                 </table>
-                {sug.report.pass ? (
+                {sug.report.pass || demo ? (
                   <div className="flex flex-wrap items-end gap-3 pt-2">
                     <Field label="Funding">
                       <select className={input} value={funding} onChange={(e) => setFunding(e.target.value as "allowance" | "escrow")}>
@@ -428,8 +472,8 @@ function Dca({ cfg, me, evm, tx, onDone }: { cfg: Cfg; me: Record<string, unknow
       await tx(cfg.hederaChainId, { to: cfg.dcaVault as Address, data: encodeFunctionData({ abi: ABI.vault, functionName: "configure", args: [direction, wk, mp, slip] }), gas: 300_000n });
       set(i++, { state: "ok" });
       set(i, { state: "run" });
-      if (direction === 0) await tx(cfg.hederaChainId, { to: evm, data: encodeFunctionData({ abi: ABI.hbarFacade, functionName: "hbarApprove", args: [cfg.dcaVault as Address, allowance] }), gas: 200_000n });
-      else await tx(cfg.hederaChainId, { to: cfg.stable.evm as Address, data: encodeFunctionData({ abi: ABI.erc20, functionName: "approve", args: [cfg.dcaVault as Address, allowance] }), gas: 200_000n });
+      if (direction === 0) await tx(cfg.hederaChainId, { to: evm, data: encodeFunctionData({ abi: ABI.hbarFacade, functionName: "hbarApprove", args: [cfg.dcaVault as Address, allowance] }), gas: 400_000n, fixedGas: true });
+      else await tx(cfg.hederaChainId, { to: cfg.stable.evm as Address, data: encodeFunctionData({ abi: ABI.erc20, functionName: "approve", args: [cfg.dcaVault as Address, allowance] }), gas: 1_000_000n, fixedGas: true }); // HTS facade approve: 200k ran out (INSUFFICIENT_GAS)
       set(i++, { state: "ok" });
       onDone();
     } catch (e) {
@@ -505,7 +549,7 @@ function Mine({ cfg, me, onRefresh }: { cfg: Cfg; me: Record<string, unknown> | 
   const p = m.plan as null | { address: string; id: string | null; planHash: string; active: boolean; paused: boolean; nextCheckAt: number; checks: number; checksFunded: string; intervalSec: number; gasTinybar: string; budgetRemainingTinybar: string };
   const now = Math.floor(Date.now() / 1000);
   const d = m.drill;
-  const hs = (k: string, id: string) => `${cfg.hashscan}/${k}/${id}`;
+  const hs = (k: string, id: string) => hashscan(cfg.hashscan, k as HashscanKind, id);
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card>

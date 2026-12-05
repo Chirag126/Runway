@@ -90,13 +90,13 @@ function health() {
 }
 
 /**
- * POST /plan {account: "0.0.x", protectTinybar: "<n>", custom?: {...}} -> a personal crash-protection plan for that
+ * POST /plan {account: "0.0.x", protectTinybar: "<n>", custom?: {...}, demo?: true} -> a personal crash-protection plan for that
  * wallet: AI + grid candidates (or the user's own), compiled against the board's ENS policy template and
  * stress-tested on the user's amount. Read-only: nothing is signed or sent here; the user deploys it from the web app.
  */
 async function personalPlanRoute(body: string): Promise<{ status: number; json: unknown }> {
   if (!rt || !rt.ports.decisions) return { status: 503, json: { error: "agent not ready" } };
-  let req: { account?: unknown; protectTinybar?: unknown; custom?: unknown };
+  let req: { account?: unknown; protectTinybar?: unknown; custom?: unknown; demo?: unknown };
   try {
     req = JSON.parse(body);
   } catch {
@@ -123,7 +123,8 @@ async function personalPlanRoute(body: string): Promise<{ status: number; json: 
     version: 1,
     nowSec,
     ...(req.custom !== undefined ? { custom: req.custom } : {}),
-    llm: req.custom !== undefined ? null : rt.llmJson,
+    ...(req.demo === true ? { demo: true } : {}),
+    llm: req.custom !== undefined || req.demo === true ? null : rt.llmJson,
   });
   return { status: r.plan ? 200 : 422, json: { priceE8: price.priceE8.toString(), ...personalJson(r) } };
 }

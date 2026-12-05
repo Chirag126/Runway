@@ -40,3 +40,25 @@ test("custom plan: validated and stress-tested the same way; nonsense is refused
   assert.equal(bad.plan, null);
   assert.match(bad.errors[0]!, /floorDropPct/);
 });
+
+test("staged demo: fallback triggers above today's price, 15-min checks, testnet only", async () => {
+  const { stageDemo } = await import("./personal.js");
+  const { planSchema } = await import("@runway/core");
+  const base = planSchema.parse({
+    schema: "runway.plan/1", network: "testnet", version: 1, treasury: "0.0.5", policyHash: `0x${"11".repeat(32)}`, budgetTinybar: "1000000000", heartbeatTimeoutSec: 3600,
+    oracle: { maxAgeSec: 3600, maxMoveBps: 2000, recoveryReads: 2, dexBandBps: 500 },
+    limits: { maxPerExecutionTinybar: "100000000", dailyCapTinybar: "500000000", maxSlippageBps: 100 },
+    rules: [
+      { id: "floor-30pct", mode: "ALWAYS", triggerBelowE8: "7000000", stopAboveE8: "7200000", action: "SELL_HBAR_FOR_USDC", trancheBps: 500, tranches: 2, intervalSec: 300 },
+      { id: "fallback-3pct", mode: "FALLBACK", triggerBelowE8: "9700000", stopAboveE8: "9900000", action: "SELL_HBAR_FOR_USDC", trancheBps: 500, tranches: 2, intervalSec: 300 },
+    ],
+    summary: "s", notes: "n", createdAt: "2026-12-05T00:00:00Z",
+  });
+  const d = stageDemo(base, 10_000_000n);
+  const fb = d.rules.find((r) => r.mode === "FALLBACK")!;
+  assert.equal(fb.triggerBelowE8, "10200000");
+  assert.equal(fb.stopAboveE8, "15000000");
+  assert.deepEqual(d.checkIntervalsSec, [900, 900, 900, 900]);
+  assert.match(d.summary, /STAGED OUTAGE DEMO/);
+  assert.equal(d.rules.find((r) => r.mode === "ALWAYS")!.triggerBelowE8, "7000000");
+});
