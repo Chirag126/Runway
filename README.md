@@ -425,3 +425,7 @@ What can go wrong in a crash, and what stops it. "Who enforces" matters: anythin
 
 Accounts, wallets, test funds, the Sepolia Safe, the `runwayagent.eth` Sepolia registration and service accounts were
 created at the start of the event, before any code. All code in this repository was written during the event.
+
+## License
+
+[MIT](LICENSE.md). The contracts are unaudited and provided as is.
