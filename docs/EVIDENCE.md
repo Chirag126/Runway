@@ -186,9 +186,15 @@ labelled "STAGED OUTAGE DEMO" in its summary) kept running on Hedera's schedule 
 
 | Check | Result |
 |---|---|
-| Check #6, 2026-12-05T11:56:55Z | `rules: NOT_TRIGGERED, EXECUTE` → **sold 0.3000 HBAR for 0.0134 rtUSD** (tranche 2) |
-| Transaction | [HashScan 1796471815.064913198](https://hashscan.io/testnet/transaction/1796471815.064913198), EVM hash `0x95edae9dda06e8018ce70e466e937338baf073835fb0fd22daa6110190ddf693` |
-| Decoded | `pnpm plan:events --plan 0x0d37e2a18a60b85bf40356727545186cbb9d94a0` |
+| Deployed 10:40:57Z, escrow funded 6 HBAR, `PlanActivated` 10:41:49Z (hash `0x22fe837f…37312c`) | plan live |
+| #1–#4, 10:42:01Z → 11:26:57Z, agent heartbeating | `rules: NOT_TRIGGERED, HEARTBEAT_FRESH` (fallback blocked by the contract) |
+| Agent suspended on Render | heartbeat goes stale after the 3600 s timeout |
+| #5, 11:41:56Z | `rules: NOT_TRIGGERED, EXECUTE` → sold 0.3000 HBAR for 0.0134 rtUSD (tranche 1) |
+| #6, 11:56:55Z | `rules: NOT_TRIGGERED, EXECUTE` → **sold 0.3000 HBAR for 0.0134 rtUSD** (tranche 2) |
+| #7, 12:11:53Z | `rules: NOT_TRIGGERED, DONE` (both tranches used) |
+| #8, 12:26:51Z | `ScheduleFailed: gas balance below one check` (the demo plan was funded for ~8 checks) |
+| Tranche 2 transaction | [HashScan 1796471815.064913198](https://hashscan.io/testnet/transaction/1796471815.064913198), EVM hash `0x95edae9dda06e8018ce70e466e937338baf073835fb0fd22daa6110190ddf693` |
+| Decoded | `pnpm plan:events --plan 0x0d37e2a18a60b85bf40356727545186cbb9d94a0 --limit 40` |
 
 Meanwhile `/n/runwayagent.eth` and `live.runwayagent.eth` kept answering from chain data ("agent unreachable"), and
 the price guard rejected an off-band pool price (`DEX_BAND`) instead of trading on it.

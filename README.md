@@ -66,11 +66,42 @@ More: [docs/HEDERA.md](docs/HEDERA.md).
 
 More: [docs/ENSv2.md](docs/ENSv2.md).
 
+## The outage problem, solved
+
+Most AI agents fail exactly when they are needed: in a crash, servers go down, RPCs time out, LLMs stall and keys
+are unreachable. An agent that has to be *online* to protect a treasury is a single point of failure. Runway moves
+the decision **ahead of the outage** and the execution **onto Hedera**.
+
+| When | What decides | What happens |
+|---|---|---|
+| **Calm times** | The agent (LLM + deterministic planner) | Drafts crisis plans, stress-tests each one against six crash scenarios (one of them: the agent is dead) with the contract's own evaluator, publishes the best draft to ENS |
+| **Approval** | The board | Approves the plan **hash** in ENS; only that exact plan can be activated on Hedera by the 2-of-3 treasury key |
+| **Agent healthy** | The agent, live | Decides every hour from live data (oracle, pool, x402 volatility and news), trades within its limits, and heartbeats the plan. The plan's FALLBACK rules stay blocked (`HEARTBEAT_FRESH`) |
+| **Agent confused** | The agent's health gates | If it cannot verify the ENS policy, the board signers, the plan or its own funding, it **withholds** its heartbeat on purpose and hands control to the plan |
+| **Agent offline** | The approved plan, on Hedera | The heartbeat goes stale, the FALLBACK rules arm, and the self-scheduled checks sell in tranches through the price guard, with caps and slippage limits, with no server involved |
+| **Chain stalls** | Anyone | `check()` is permissionless: the agent's watchdog, the board or anyone can restart the chain; it can never run early or twice |
+| **Throughout** | Chain data | `live.runwayagent.eth` and `/n/runwayagent.eth` recompute the runway from Hedera + ENS, so the board sees the truth during the outage |
+
+**Proven on testnet** (demo wallet plan `0.0.11744001`, every step is a contract event):
+
+| Time (UTC, Dec 5) | Check | Rule result | What it shows |
+|---|---|---|---|
+| 10:41 | activated | `PlanActivated` with the approved hash | Plan live, agent heartbeating |
+| 10:42 → 11:26 | #1 – #4 | `NOT_TRIGGERED, HEARTBEAT_FRESH` | Agent alive: the fallback rule is blocked by the contract |
+| — | | | **`runway-agent` suspended on Render** |
+| 11:41 | #5 | `NOT_TRIGGERED, EXECUTE` | Heartbeat stale: sold 0.3 HBAR → 0.0134 USD (tranche 1) |
+| 11:56 | #6 | `NOT_TRIGGERED, EXECUTE` | Sold 0.3 HBAR → 0.0134 USD (tranche 2), [HashScan](https://hashscan.io/testnet/transaction/1796471815.064913198) |
+| 12:11 | #7 | `NOT_TRIGGERED, DONE` | Both tranches used: the plan stops by itself |
+
+Replay it: `pnpm plan:events --plan 0x0d37e2a18a60b85bf40356727545186cbb9d94a0 --limit 40`. (The demo plan's fallback
+trigger was staged 2% above the price so the outage could be shown on demand; it is labelled "STAGED OUTAGE DEMO"
+on-chain. A real plan triggers on a price drop.)
+
 ## Highlights
 
 | | |
 |---|---|
-| 🛡️ Survives its own outage | Agent suspended on Render → the contract's FALLBACK rule sold 0.3 HBAR with no agent online (HashScan `1796471815.064913198`) |
+| 🛡️ Survives its own outage | 4 checks blocked while the agent was alive, then 2 tranches sold by the contract after it was suspended, then it stopped by itself |
 | ⏱️ No keeper | HIP-1215 self-scheduling: 26+ checks on the main plan, each one booked by the previous one |
 | 🧪 Stress-tested before deploy | 6 crash scenarios (plus the worst real 14-day HBAR drawdown when CoinGecko data is available), replayed through the contract's own evaluator |
 | 🔐 Agent can't raise its own limits | ENSv2 per-key roles; board approval by plan hash; 2-of-3 threshold key for large swaps |
