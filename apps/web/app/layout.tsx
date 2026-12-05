@@ -29,6 +29,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <a href={`/n/${cfg.ensName}`} className="text-sm text-muted-foreground hover:text-foreground">
               Treasury
             </a>
+            <a href="/log" className="text-sm text-muted-foreground hover:text-foreground">
+              Log
+            </a>
             <a href="/me" className="text-sm text-muted-foreground hover:text-foreground">
               For your wallet
             </a>

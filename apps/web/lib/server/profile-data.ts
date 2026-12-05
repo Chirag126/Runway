@@ -202,3 +202,14 @@ export function getMarket(): Promise<Loaded<MarketView>> {
     });
   });
 }
+
+/** The agent's demand board: every buy.* text record on the ENS name. */
+export function getDemand(): Promise<Loaded<Record<string, string>>> {
+  const c = webConfig();
+  return load("demand", 30_000, "ENS demand board", async () => {
+    const rd = ensReader({ rpcUrl: c.ensRpcUrl, universalResolver: c.constants.ens.universalResolverProxy as Address });
+    const keys = ["buy.hbar-volatility", "buy.hbar-news", "buy.sellers"];
+    const vals = await Promise.all(keys.map((k) => rd.text(c.ensName, k).catch(() => "")));
+    return ok(Object.fromEntries(keys.map((k, i) => [k, vals[i] ?? ""])));
+  });
+}
