@@ -53,7 +53,14 @@ const ABI = {
 const hbar = (t: string | bigint) => `${(Number(t) / 1e8).toLocaleString("en-US", { maximumFractionDigits: 2 })} HBAR`;
 const usd6 = (u: string | bigint) => `$${(Number(u) / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 const short = (s: string) => (s.length > 14 ? `${s.slice(0, 6)}…${s.slice(-4)}` : s);
-const msg = (e: unknown) => (e instanceof Error ? (e as { shortMessage?: string }).shortMessage ?? e.message.split("\n")[0]! : String(e));
+const rawMsg = (e: unknown) => (e instanceof Error ? (e as { shortMessage?: string }).shortMessage ?? e.message.split("\n")[0]! : String(e));
+const msg = (e: unknown) => {
+  const m = rawMsg(e);
+  const full = e instanceof Error ? e.message : m;
+  return /internal accounts cannot include data|Invalid parameters were provided/i.test(full)
+    ? `${m} (MetaMask blocks the HIP-906 approve on your own address: choose "escrow" funding, or use HashPack)`
+    : m;
+};
 
 type Step = { label: string; state: "todo" | "run" | "ok" | "err"; note?: string; href?: string };
 
@@ -266,7 +273,9 @@ function Protect({ cfg, me, evm, tx, onDone }: { cfg: Cfg; me: Record<string, un
   const [custom, setCustom] = useState<typeof DEFAULT_CUSTOM | null>(null);
   const [sug, setSug] = useState<Suggestion | null>(null);
   const [busy, setBusy] = useState(false);
-  const [funding, setFunding] = useState<"allowance" | "escrow">("allowance");
+  // MetaMask refuses a dapp transaction to one of its own accounts that carries data ("External transactions to
+  // internal accounts cannot include data"), which is exactly the HIP-906 hbarApprove call; escrow works everywhere.
+  const [funding, setFunding] = useState<"allowance" | "escrow">("escrow");
   const [gasHbar, setGasHbar] = useState(15);
   const [ownAgent, setOwnAgent] = useState("");
   const [steps, setSteps] = useState<Step[]>([]);
@@ -422,7 +431,7 @@ function Protect({ cfg, me, evm, tx, onDone }: { cfg: Cfg; me: Record<string, un
                   <div className="flex flex-wrap items-end gap-3 pt-2">
                     <Field label="Funding">
                       <select className={input} value={funding} onChange={(e) => setFunding(e.target.value as "allowance" | "escrow")}>
-                        <option value="allowance">capped allowance (HBAR stays in your wallet)</option>
+                        <option value="allowance">capped allowance (HashPack only: MetaMask blocks HIP-906)</option>
                         <option value="escrow">escrow (HBAR moves into the plan)</option>
                       </select>
                     </Field>
@@ -500,7 +509,7 @@ function Dca({ cfg, me, evm, tx, onDone }: { cfg: Cfg; me: Record<string, unknow
           <Field label="Direction">
             <select className={input} value={direction} onChange={(e) => setDirection(Number(e.target.value) as 0 | 1)}>
               <option value={1}>accumulate HBAR (spend {cfg.stable.label})</option>
-              <option value={0}>move HBAR to {cfg.stable.label}</option>
+              <option value={0}>move HBAR to {cfg.stable.label} (HashPack only: MetaMask blocks HIP-906)</option>
             </select>
           </Field>
           <Field label={`Weekly budget (${unit})`}>
