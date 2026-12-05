@@ -91,7 +91,9 @@ export interface WalletUser {
   evm: string;
   accountId: string | null;
   dca: { direction: 0 | 1; weeklyBudget: bigint; maxPerBuy: bigint; remaining: bigint; active: boolean } | null;
-  plan: { id: string; address: string; active: boolean; paused: boolean; lastHeartbeat: number; heartbeatTimeoutSec: number } | null;
+  plan: { id: string; address: string; active: boolean; paused: boolean; lastHeartbeat: number; heartbeatTimeoutSec: number; checksFunded?: number; nextCheckAt?: number } | null;
+  /** Runway Protect client: the plan's agent is the client's own agent; Runway only reads it and writes status */
+  client?: boolean;
 }
 
 /** Phase 20b wiring. Absent: no personal plans or DCA are served. */
@@ -460,7 +462,18 @@ export class Agent {
       // ---- personal plan heartbeat
       try {
         const pl = u.plan;
-        if (pl && pl.active && !pl.paused) {
+        if (pl && u.client) {
+          // Runway Protect: never sign for a client; report what the chain says
+          const age = pl.lastHeartbeat > 0 ? obs.nowSec - pl.lastHeartbeat : -1;
+          const armed = pl.active && !pl.paused && (age < 0 || age > pl.heartbeatTimeoutSec);
+          notes.push(
+            !pl.active
+              ? `client plan ${pl.id} not active`
+              : pl.paused
+                ? `client plan ${pl.id} paused`
+                : `client plan ${pl.id} ${armed ? "agent silent: fallback armed" : "protected"}, heartbeat ${age < 0 ? "never" : `${Math.round(age / 60)}m ago`} (timeout ${Math.round(pl.heartbeatTimeoutSec / 60)}m)${pl.checksFunded !== undefined ? `, ${pl.checksFunded} checks funded` : ""}`,
+          );
+        } else if (pl && pl.active && !pl.paused) {
           const half = Math.max(300, Math.floor(pl.heartbeatTimeoutSec / 2));
           const bucket = Math.floor(obs.nowSec / half);
           const key = `uhb-${pl.id.replace(/^0\.0\./, "")}-${bucket}`;

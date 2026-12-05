@@ -26,7 +26,8 @@
     "plan:approve": "tsx plan-approve.ts",
     "ens:live": "tsx ens-live.ts",
     "agent:id": "tsx agent-id.ts",
-    "wallet:setup": "tsx wallet-setup.ts"
+    "wallet:setup": "tsx wallet-setup.ts",
+    "protect:example": "tsx protect-example.ts"
   },
   "dependencies": {
     "@hiero-ledger/sdk": "^2.87.0",
@@ -35,6 +36,7 @@
     "@runway/dex": "workspace:*",
     "@runway/ens": "workspace:*",
     "@runway/hedera": "workspace:*",
+    "@runway/protect": "workspace:*",
     "viem": "^2.38.0"
   },
   "devDependencies": {

@@ -30,6 +30,7 @@
     "ens:setup": "pnpm build && pnpm --filter @runway/scripts ens:setup",
     "ens:live": "pnpm build && pnpm --filter @runway/scripts ens:live",
     "agent:id": "pnpm build && pnpm --filter @runway/scripts agent:id",
+    "protect:example": "pnpm build && pnpm --filter @runway/scripts protect:example",
     "wallet:setup": "pnpm build && forge build --root contracts && pnpm --filter @runway/scripts wallet:setup",
     "ens:check": "pnpm build && pnpm --filter @runway/scripts ens:check",
     "ens:identity": "pnpm build && pnpm --filter @runway/scripts ens:identity",
