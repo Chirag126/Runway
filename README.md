@@ -136,7 +136,7 @@ Replay it: `pnpm plan:events --plan 0x0d37e2a18a60b85bf40356727545186cbb9d94a0 -
 trigger was staged 2% above the price so the outage could be shown on demand; it is labelled "STAGED OUTAGE DEMO"
 on-chain. A real plan triggers on a price drop.)
 
-## The heartbeat
+## The Heartbeat
 
 The heartbeat is a one-line contract call, `RunwayPlan.heartbeat()`, that records "the agent is alive **and** sure of
 its facts" on Hedera. It is the switch between the two brains of the system: the live AI agent and the
@@ -176,7 +176,7 @@ So the heartbeat means more than "the server is up". It means **the agent can st
 the board approved**. A hacked, misconfigured, unfunded or confused agent goes quiet on purpose, and the plan that
 the board approved and the stress test passed takes over. Fail-closed, by design.
 
-**One heartbeat, many uses**
+**One "heartbeat", many uses**
 
 | Use | How |
 |---|---|
