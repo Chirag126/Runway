@@ -27,6 +27,7 @@
     "plan:deploy": "pnpm build && forge build --root contracts && pnpm --filter @runway/scripts plan:deploy",
     "plan:approve": "pnpm build && pnpm --filter @runway/scripts plan:approve",
     "plan": "pnpm build && pnpm --filter @runway/scripts plan",
+    "plan:events": "pnpm build && pnpm --filter @runway/scripts plan:events",
     "ens:setup": "pnpm build && pnpm --filter @runway/scripts ens:setup",
     "ens:live": "pnpm build && pnpm --filter @runway/scripts ens:live",
     "agent:id": "pnpm build && pnpm --filter @runway/scripts agent:id",
