@@ -78,7 +78,9 @@ export function nvidiaJson(c: NvidiaConfig): JsonCaller {
         { role: "system", content: `${req.system}\nAnswer with one JSON object only, matching this JSON schema: ${JSON.stringify(req.schema)}` },
         { role: "user", content: req.user },
       ],
-      max_tokens: Math.max(req.maxTokens ?? 1200, 1200), // reasoning models spend tokens in <think> first
+      // Reasoning models (nemotron-3.5) spend most of the budget in <think> first: at 1200 every decision was cut off
+      // ("finish_reason length") and the agent fell back to its baseline. 4096 leaves room for the JSON answer.
+      max_tokens: Math.max(req.maxTokens ?? 4096, 4096),
       temperature: 0.2,
       stream: false,
     };
