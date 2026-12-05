@@ -14,6 +14,12 @@ export interface Observation {
     paused: boolean;
     heartbeatTimeoutSec: number;
     lastHeartbeat: number;
+    /** EVM address of the plan contract (for the permissionless check() re-arm) */
+    address?: string;
+    /** RunwayPlan.nextCheckAt (unix s); undefined when not read */
+    nextCheckAt?: number;
+    /** RunwayPlan.checksFunded(); undefined when not read */
+    checksFunded?: number;
   } | null;
   treasuryReadable: boolean;
   /** Agent's HBAR balance (tinybar) for paying heartbeats; null if unknown. */
@@ -60,4 +66,20 @@ export function statusLine(d: HeartbeatDecision, plan: Observation["plan"]): str
   const planPart = plan ? `plan ${plan.id} ${plan.paused ? "paused" : plan.active ? "active" : "inactive"}` : "no plan";
   if (d.send || d.alreadySent) return `ok: healthy, heartbeating; ${planPart}`;
   return `withheld: ${d.reasons.map((r) => r.split(":")[0]).join(", ")}; ${planPart}`;
+}
+
+/** Seconds past nextCheckAt before the agent re-arms a stalled self-scheduling chain. */
+export const REARM_GRACE_SEC = 600;
+
+/**
+ * Re-arm decision for a self-scheduling RunwayPlan. check() is permissionless and a no-op when early,
+ * so the agent calls it only when the chain is overdue (no schedule fired), the plan is live and funded.
+ */
+export function rearmDue(plan: { active: boolean; paused: boolean; nextCheckAt?: number; checksFunded?: number } | null, nowSec: number, graceSec = REARM_GRACE_SEC): { due: boolean; reason: string } {
+  if (!plan || plan.nextCheckAt === undefined) return { due: false, reason: "no plan state" };
+  if (!plan.active || plan.paused) return { due: false, reason: plan.paused ? "paused" : "inactive" };
+  const late = nowSec - plan.nextCheckAt;
+  if (late <= graceSec) return { due: false, reason: late <= 0 ? `next check in ${-late}s` : `due ${late}s ago, within grace` };
+  if (plan.checksFunded !== undefined && plan.checksFunded < 1) return { due: false, reason: "gas balance below one check: fund the plan" };
+  return { due: true, reason: `chain stalled: check due ${late}s ago` };
 }

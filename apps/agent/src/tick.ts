@@ -11,7 +11,7 @@ import { decisionKey, decisionPayload, fitPayload, runCycle, type Proposer, type
 import { guardPrice } from "./engine/price.js";
 import type { Decision } from "./engine/engine.js";
 import { APPROVAL_WINDOW_SEC, decisionRef, routeSwap, swapIntentKey, swapKey, type ExecLimits, type Route } from "./exec.js";
-import { decideHeartbeat, statusLine, type HeartbeatDecision, type Observation } from "./gating.js";
+import { decideHeartbeat, rearmDue, statusLine, type HeartbeatDecision, type Observation } from "./gating.js";
 import { heartbeatKey, withheldKey } from "./keys.js";
 import { dcaSize } from "./wallet/dca.js";
 import { addReading, addReceipt, applyMessages, emptyState, type AgentState, type LoggedMessage } from "./state.js";
@@ -34,6 +34,8 @@ export interface Ports {
   /** New messages on the agent's topics after the given cursors. */
   readLog(cursor: Map<string, number>): Promise<LoggedMessage[]>;
   sendHeartbeat(planId: string): Promise<{ tx: string }>;
+  /** RunwayPlan.check() (permissionless) to restart a stalled self-scheduling chain. Absent: never re-arms. */
+  rearmPlan?(address: string): Promise<{ tx: string }>;
   hcsSubmit(msg: HcsEnvelope): Promise<{ topicId: string; sequence: number }>;
   readReport(): Promise<string>;
   writeReport(status: string, updatedIso: string): Promise<{ tx: string }>;
@@ -161,6 +163,32 @@ export class Agent {
     this.p.log(`rebuilt from HCS: ${this.state.messages} own message(s), ${this.state.done.size} idempotency key(s)`);
   }
 
+  private rearmAt = new Map<string, number>();
+
+  /** Watchdog: re-arm a stalled plan chain (at most once per 30 min per plan), logged as plan-rearmed on HCS. */
+  private async rearmStep(obs: Awaited<ReturnType<Ports["observe"]>>, actions: string[]) {
+    const plan = obs.plan;
+    if (!this.p.rearmPlan || !plan?.address || !obs.canWrite) return;
+    const r = rearmDue(plan, obs.nowSec);
+    if (!r.due) {
+      if (r.reason.startsWith("gas balance")) actions.push(`plan ${plan.id}: ${r.reason}`);
+      return;
+    }
+    if (obs.nowSec - (this.rearmAt.get(plan.id) ?? 0) < 1800) return;
+    this.rearmAt.set(plan.id, obs.nowSec);
+    try {
+      const tx = await this.p.rearmPlan(plan.address);
+      actions.push(`re-armed plan ${plan.id}: ${r.reason}, tx ${tx.tx}`);
+      const bucket = Math.floor(obs.nowSec / 1800);
+      await this.logOnce(
+        { schema: "runway.hcs/1", network: this.p.network, topic: "plans", ts: iso(obs.nowSec), agent: this.p.agentId, policyHash: obs.policy.ok ? obs.policy.hash : null, planHash: obs.planHash, type: "plan-rearmed", id: `rearm:${plan.id}:${bucket}`, payload: { planId: plan.id, reason: r.reason, tx: tx.tx } },
+        actions,
+      );
+    } catch (e) {
+      actions.push(`re-arm plan ${plan.id} failed: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+    }
+  }
+
   async tick(): Promise<TickResult | null> {
     if (this.busy) return null; // never overlap ticks
     this.busy = true;
@@ -190,6 +218,7 @@ export class Agent {
         await this.logOnce({ ...base, type: "heartbeat-withheld", id: key, payload: { planId: plan?.id ?? null, bucket, reasons: d.reasons.slice(0, 6) } }, actions);
       }
 
+      await this.rearmStep(obs, actions);
       await this.decisionStep(obs, actions);
       await this.execStep(obs, actions);
       await this.walletStep(obs, actions);
@@ -582,6 +611,16 @@ export class Agent {
         return;
       }
       const amount = route.amountTinybar.toString();
+      if (route.path === "schedule") {
+        // One board approval at a time: while a schedule this agent created is inside its approval window, a new
+        // decision does not stack another (the video showed a new one every hour while the first was unsigned).
+        const open = this.state.openSchedules.find((o) => o.notAfter > obs.nowSec);
+        if (open) {
+          actions.push(`swap not scheduled: schedule ${open.scheduleId} still awaits the board (window ends ${iso(open.notAfter)})`);
+          this.lastExec = { decisionKey: r.key, route, result: `waiting on schedule ${open.scheduleId}` };
+          return;
+        }
+      }
       await this.logOnce(env("swap-intent", intent, { path: route.path, amountTinybar: amount, amountUsd6: r.decision.chosen.amountUsd6.toString(), ...(route.path === "schedule" ? { why: route.why } : {}) }), actions);
       try {
         if (route.path === "allowance") {
@@ -591,6 +630,7 @@ export class Agent {
         } else {
           const notAfter = obs.nowSec + APPROVAL_WINDOW_SEC;
           const res = await ex.createSchedule({ amountTinybar: route.amountTinybar, ref: decisionRef(r.key), notAfter, memo: `runway swap ${r.key}` });
+          this.state.openSchedules.push({ scheduleId: res.scheduleId, notAfter });
           await this.logOnce(env("swap-scheduled", done, { path: "schedule", scheduleId: res.scheduleId, tx: res.tx, amountTinybar: amount, notAfter, ref: decisionRef(r.key) }), actions);
           this.lastExec = { decisionKey: r.key, route, result: `scheduled ${res.scheduleId}; awaiting board signatures` };
         }

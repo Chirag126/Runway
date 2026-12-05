@@ -27,6 +27,8 @@ const PLAN_ABI = [
   ...["active", "paused"].map((name) => ({ type: "function" as const, name, stateMutability: "view" as const, inputs: [], outputs: [{ type: "bool" as const }] })),
   ...["heartbeatTimeoutSec", "lastHeartbeat", "checksFunded"].map((name) => ({ type: "function" as const, name, stateMutability: "view" as const, inputs: [], outputs: [{ type: "uint256" as const }] })),
   { type: "function" as const, name: "heartbeat", stateMutability: "nonpayable" as const, inputs: [], outputs: [] },
+  { type: "function" as const, name: "check", stateMutability: "nonpayable" as const, inputs: [], outputs: [] },
+  { type: "function" as const, name: "nextCheckAt", stateMutability: "view" as const, inputs: [], outputs: [{ type: "uint256" as const }] },
 ] as const;
 const USER_PLAN_ABI = [
   ...["active", "paused"].map((name) => ({ type: "function" as const, name, stateMutability: "view" as const, inputs: [], outputs: [{ type: "bool" as const }] })),
@@ -432,8 +434,24 @@ export function createRuntime(log: (s: string) => void): AgentRuntime {
       let plan: Awaited<ReturnType<Ports["observe"]>>["plan"] = null;
       if (item) {
         const r = <T>(fn: string) => hed.readContract({ address: item.address as Address, abi: PLAN_ABI, functionName: fn as never }) as Promise<T>;
-        const [active, paused, hb, last] = await Promise.all([r<boolean>("active"), r<boolean>("paused"), r<bigint>("heartbeatTimeoutSec"), r<bigint>("lastHeartbeat")]);
-        plan = { id: item.id, active, paused, heartbeatTimeoutSec: Number(hb), lastHeartbeat: Number(last) };
+        const [active, paused, hb, last, next, funded] = await Promise.all([
+          r<boolean>("active"),
+          r<boolean>("paused"),
+          r<bigint>("heartbeatTimeoutSec"),
+          r<bigint>("lastHeartbeat"),
+          r<bigint>("nextCheckAt").catch(() => undefined),
+          r<bigint>("checksFunded").catch(() => undefined),
+        ]);
+        plan = {
+          id: item.id,
+          address: item.address,
+          active,
+          paused,
+          heartbeatTimeoutSec: Number(hb),
+          lastHeartbeat: Number(last),
+          nextCheckAt: next === undefined ? undefined : Number(next),
+          checksFunded: funded === undefined ? undefined : Number(funded),
+        };
       }
 
       const treasury = deployment.treasury ? await mirror.getAccount(deployment.treasury.id).catch(() => null) : null;
@@ -468,6 +486,15 @@ export function createRuntime(log: (s: string) => void): AgentRuntime {
       const tx = await hedWallet.writeContract({ address: item.address as Address, abi: PLAN_ABI, functionName: "heartbeat", args: [], gas: 150_000n } as never);
       const r = await hed.waitForTransactionReceipt({ hash: tx, timeout: 120_000 });
       if (r.status !== "success") throw new Error(`heartbeat reverted: ${tx}`);
+      return { tx };
+    },
+
+    async rearmPlan(address) {
+      if (!hedWallet) throw new Error("cannot re-arm: no agent key");
+      // check() books the next HSS schedule; same limit as `pnpm plan arm` (covers a check that also swaps).
+      const tx = await hedWallet.writeContract({ address: address as Address, abi: PLAN_ABI, functionName: "check", args: [], gas: 4_000_000n } as never);
+      const r = await hed.waitForTransactionReceipt({ hash: tx, timeout: 120_000 });
+      if (r.status !== "success") throw new Error(`check() reverted: ${tx}`);
       return { tx };
     },
 
