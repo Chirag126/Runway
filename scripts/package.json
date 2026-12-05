@@ -16,6 +16,7 @@
     "guards:deploy": "tsx deploy-guards.ts",
     "plan:deploy": "tsx deploy-plan.ts",
     "plan": "tsx plan.ts",
+    "plan:events": "tsx plan-events.ts",
     "ens:setup": "tsx ens-setup.ts",
     "ens:check": "tsx ens-setup.ts check",
     "ens:identity": "tsx ens-identity.ts",
