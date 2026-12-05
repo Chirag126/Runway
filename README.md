@@ -1,66 +1,286 @@
 # Runway
 
-**Treasury agents fail when the market crashes. Runway plans for the crash before it happens, commits the plan in
-ENS, and lets the Hedera network execute it — even if Runway itself goes offline.**
+**An AI treasury agent that plans for the crash before it happens. The board approves the plan on ENS, and Hedera
+runs it on its own schedule, even when the agent is offline.**
 
-Built for ETHGlobal Agentic Markets (Dec 3–6, 2026), targeting Hedera "Smartest DeFi Agent" and ENS "Best Integration
-of AI Agents with ENSv2". This README grows phase by phase. Contracts are unaudited.
+> Built for ETHGlobal **Agentic Markets** (Dec 3–6, 2026). Targets: Hedera *Smartest DeFi Agent* and ENS *Best
+> Integration of AI Agents with ENSv2*. **Testnet only (Hedera testnet + Sepolia ENSv2). Contracts are unaudited.**
 
-## Status
+- Live app: https://runway-web-mdff.onrender.com (Render free tier: the first request after idle can take ~30–50 s)
+- Agent health: https://runway-agent-h20s.onrender.com/health
+- Data seller (x402): https://runway-seller.onrender.com/health
+- Demo video: _link added on submission_
 
-| Phase | What | State |
+---
+
+## Project overview
+
+DAO and startup treasuries hold volatile assets and pay bills in dollars. When the market crashes, the agent or the
+person managing the treasury is usually the first thing that fails: a server is down, a key holder is asleep, an LLM
+times out. Runway turns crisis management into something you **approve in calm times and verify on-chain**:
+
+1. **The board sets the policy in ENS.** `runwayagent.eth` (ENSv2, owned by a Safe) holds the treasury rules: runway
+   target, monthly burn, max trade, auto-approve limit, slippage, data budget, heartbeat timeout.
+2. **The agent plans.** It reads live data (Chainlink HBAR/USD on Hedera, the SaucerSwap pool, news and volatility it
+   buys over x402), proposes a crisis plan with an LLM, and stress-tests every candidate against crash scenarios using
+   the *same evaluator the contract runs*.
+3. **The board approves the plan hash.** The plan's hash goes into ENS. The Hedera contract can only be activated with
+   that exact hash by the 2-of-3 treasury key.
+4. **Hedera executes, with or without the agent.** `RunwayPlan` books its own next check through Hedera's schedule
+   service (HIP-1215). While the agent heartbeats, only the always-on rules can fire. If the heartbeat goes stale,
+   the fallback rules arm and the contract sells on its own. No keeper, no cron job, no server.
+5. **Everything is auditable.** Every decision, purchase, swap and heartbeat goes to Hedera Consensus Service. The
+   live runway is served from ENS through CCIP-Read and can be recomputed by anyone from chain data.
+
+The same machinery is offered to **any wallet** (`/me`): claim a free `<name>.users.runwayagent.eth`, deploy your own
+crash-protection plan from MetaMask or HashPack, or run a smart DCA vault. Other agents can use **Runway Protect**
+(`@runway/protect`) to get a plan that runs when *they* go down.
+
+## How the Hedera core works (and what is special about it)
+
+| What | How Runway uses it | Why it matters |
 |---|---|---|
-| 1 | Monorepo, config, secret scan, network verification | done |
-| 2 | Treasury (2-of-3 threshold key), USDC association, HCS audit topics | done |
-| 3 | Core: canonical JSON, the single hash function, policy/plan schemas, runway maths, rule evaluator + vectors | done |
-| 4 | HIP-1215 spike: contract self-schedules and swaps on SaucerSwap inside the scheduled call | **PASS on testnet** |
-| 5 | SaucerSwap pool seeding and DEX adapter (quotes, impact, splitting, guarded swap) | code done; seeding waits for testnet USDC |
-| 6 | OracleGuard (freshness, DEX band, 3-read jump confirmation) and SwapGuard (allowance spend, allowlists, treasury-only output) | done (allowance: direct) |
-| 7 | RunwayPlan (self-scheduling crisis plan: ALWAYS/FALLBACK rules, heartbeat, treasury-only activation by hash) and PlanFactory registry | done (v1 deployed, 49 forge tests) |
-| 8 | Activate and run a plan: board-signed scheduled allowance + activatePlan, arm, self-fired checks, watchdog re-arm, break test | done (break test passed on testnet) |
-| 9 | ENS name tree on Sepolia ENSv2: name owned by the board Safe, PermissionedResolver, subnames, policy records, per-key agent role | done (role test passed on Sepolia) |
-| 10 | `packages/ens`: policy verify, ENSIP-24 data, ENSIP-28 board consents (chain 296) + signer match vs the treasury threshold key, ENSIP-26 agent records, ENSIP-31 payment preference | done (passed on Sepolia + Hedera testnet) |
-| 11 | Web foundation: Next.js, Tailwind, shadcn-style UI, Reown + HashPack connect, ENS + mirror data layer; runway-web live on Render | done (live: https://runway-web-mdff.onrender.com) |
-| 12 | Agent skeleton: stateless rebuild, idempotency keys, HCS logger, ENS report, gated heartbeat; runway-agent live + pinger | in review (live: https://runway-agent-h20s.onrender.com/health) |
+| **Self-scheduling contracts (HIP-1215)** | `RunwayPlan.check()` books the next check through the schedule service system contract (`0x16b`) *before* it acts, probes capacity at +1…+64 s, and emits `ScheduleFailed` instead of reverting | The crisis plan runs with **zero off-chain infrastructure**. We proved swaps inside a scheduled call in a spike first ([SPIKE-HIP1215](docs/SPIKE-HIP1215.md)) |
+| **Heartbeat-gated fallback rules** | The agent calls `heartbeat()`; FALLBACK rules can only fire once the last heartbeat is older than the ENS `heartbeat-timeout` | The outage case is enforced **by the contract**, not by the agent's good behaviour |
+| **Fail-closed agent** | The agent *withholds* its heartbeat if it cannot verify the ENS policy, the board signers, the plan or its own funding | A confused or compromised agent hands control to the deterministic plan instead of trading |
+| **Threshold keys + native scheduled transactions** | Treasury `0.0.11718021` is a 2-of-3 key. Moves above the auto-approve limit become native Hedera schedules of `BoardSwap` that execute only when two board members sign | Human approval for large moves without a multisig contract |
+| **HIP-906 account allowances** | The board grants `SwapGuard` / the plan a capped HBAR allowance; HBAR stays in the treasury until a swap | Spending limits enforced by the network, not by our code |
+| **On-chain price guard** | `OracleGuard` checks Chainlink HBAR/USD freshness, max move, a 3-read jump confirmation, and the SaucerSwap pool within a band of the feed | A manipulated pool or stale oracle stops every swap (we saw it reject a live price in the demo) |
+| **Hedera Consensus Service** | Three topics (decisions, plans, governance). Every record has an idempotency key; a restarted agent **rebuilds its state from its own HCS log** | A tamper-evident audit trail that is also the agent's memory |
+| **x402 on Hedera** | The agent pays two competing data sellers and a news seller in HBAR through the Blocky402 facilitator, under an ENS data budget and a value-of-information gate | The agent pays for its own data, and every receipt is on HCS |
+| **Agent identity** | HCS-14 UAID for the agent account, ERC-8004 agent #11634 (Sepolia), linked from ENS by ENSIP-25 | One identity that resolves from Hedera, Ethereum and ENS |
 
-## Setup (Windows PowerShell)
+More: [docs/HEDERA.md](docs/HEDERA.md).
 
-Requirements: Node 22 LTS, pnpm via corepack, Git, Foundry.
+## How the ENSv2 core works (and what is special about it)
+
+| What | How Runway uses it | Why it matters |
+|---|---|---|
+| **Policy as ENS records** | `runwayagent.eth` text records hold the policy; `policy-hash` commits to all of them | The agent, the contract and the UI read the same rules from one public place |
+| **Per-key roles on the PermissionedResolver** | The Safe owns the name. The agent key gets `ROLE_SET_TEXT` only for `report.*`, `buy.*` and `plan.*` keys. Writing `max-trade` reverts with `EACUnauthorizedAccountRoles` (tested on Sepolia) | The agent can report but **cannot change its own limits** |
+| **Board identity across chains (ENSIP-28)** | Each board member signs a consent binding their Hedera account (chain 296) to the name; the agent checks the signers match the treasury's 2-of-3 key | A signer change on Hedera that was not approved in ENS stops the agent (logged as `signer-mismatch` on HCS) |
+| **Live data through CCIP-Read** | `live.runwayagent.eth` uses `RunwayOffchainResolver`; a gateway computes runway, stressed runway and status from Hedera data and signs it; the resolver verifies the signature | Any ENS client reads the treasury's live runway, and it stays correct while the agent is down |
+| **Agent records (ENSIP-26, ENSIP-25, ENSIP-31)** | `agent-context`, `agent-endpoint[...]`, `agent-registration[<ERC-7930 registry>][11634]`, payment preference | Other agents discover Runway, its ERC-8004 identity and how to pay it from the name |
+| **A data market on ENS** | The agent writes `buy.hbar-volatility`, `buy.hbar-news` (its demand and budget) and `buy.sellers` (seller scores) | Sellers see demand and reputation without a marketplace server |
+| **Subnames for users** | `users.runwayagent.eth` runs on our `RunwayUsers` registry (ENSIP-10): anyone claims `<label>.users.runwayagent.eth` and stores their plan there | Each wallet's plan has a human-readable, verifiable home |
+
+More: [docs/ENSv2.md](docs/ENSv2.md).
+
+## The outage problem, solved
+
+Most AI agents fail exactly when they are needed: in a crash, servers go down, RPCs time out, LLMs stall and keys
+are unreachable. An agent that has to be *online* to protect a treasury is a single point of failure. Runway moves
+the decision **ahead of the outage** and the execution **onto Hedera**.
+
+| When | What decides | What happens |
+|---|---|---|
+| **Calm times** | The agent (LLM + deterministic planner) | Drafts crisis plans, stress-tests each one against six crash scenarios (one of them: the agent is dead) with the contract's own evaluator, publishes the best draft to ENS |
+| **Approval** | The board | Approves the plan **hash** in ENS; only that exact plan can be activated on Hedera by the 2-of-3 treasury key |
+| **Agent healthy** | The agent, live | Decides every hour from live data (oracle, pool, x402 volatility and news), trades within its limits, and heartbeats the plan. The plan's FALLBACK rules stay blocked (`HEARTBEAT_FRESH`) |
+| **Agent confused** | The agent's health gates | If it cannot verify the ENS policy, the board signers, the plan or its own funding, it **withholds** its heartbeat on purpose and hands control to the plan |
+| **Agent offline** | The approved plan, on Hedera | The heartbeat goes stale, the FALLBACK rules arm, and the self-scheduled checks sell in tranches through the price guard, with caps and slippage limits, with no server involved |
+| **Chain stalls** | Anyone | `check()` is permissionless: the agent's watchdog, the board or anyone can restart the chain; it can never run early or twice |
+| **Throughout** | Chain data | `live.runwayagent.eth` and `/n/runwayagent.eth` recompute the runway from Hedera + ENS, so the board sees the truth during the outage |
+
+**Proven on testnet** (demo wallet plan `0.0.11744001`, every step is a contract event):
+
+| Time (UTC, Dec 5) | Check | Rule result | What it shows |
+|---|---|---|---|
+| 10:41 | activated | `PlanActivated` with the approved hash | Plan live, agent heartbeating |
+| 10:42 → 11:26 | #1 – #4 | `NOT_TRIGGERED, HEARTBEAT_FRESH` | Agent alive: the fallback rule is blocked by the contract |
+| — | | | **`runway-agent` suspended on Render** |
+| 11:41 | #5 | `NOT_TRIGGERED, EXECUTE` | Heartbeat stale: sold 0.3 HBAR → 0.0134 USD (tranche 1) |
+| 11:56 | #6 | `NOT_TRIGGERED, EXECUTE` | Sold 0.3 HBAR → 0.0134 USD (tranche 2), [HashScan](https://hashscan.io/testnet/transaction/1796471815.064913198) |
+| 12:11 | #7 | `NOT_TRIGGERED, DONE` | Both tranches used: the plan stops by itself |
+
+Replay it: `pnpm plan:events --plan 0x0d37e2a18a60b85bf40356727545186cbb9d94a0 --limit 40`. (The demo plan's fallback
+trigger was staged 2% above the price so the outage could be shown on demand; it is labelled "STAGED OUTAGE DEMO"
+on-chain. A real plan triggers on a price drop.)
+
+## Highlights
+
+| | |
+|---|---|
+| 🛡️ Survives its own outage | 4 checks blocked while the agent was alive, then 2 tranches sold by the contract after it was suspended, then it stopped by itself |
+| ⏱️ No keeper | HIP-1215 self-scheduling: 26+ checks on the main plan, each one booked by the previous one |
+| 🧪 Stress-tested before deploy | 6 crash scenarios (plus the worst real 14-day HBAR drawdown when CoinGecko data is available), replayed through the contract's own evaluator |
+| 🔐 Agent can't raise its own limits | ENSv2 per-key roles; board approval by plan hash; 2-of-3 threshold key for large swaps |
+| 📜 Full audit trail | 3 HCS topics, idempotent records, state rebuilt from the log on restart |
+| 💸 Pays for its data | x402 in HBAR to competing sellers, scored by receipts, budget from ENS |
+| 🪪 On-chain identity | ERC-8004 #11634 + HCS-14 UAID, linked by ENSIP-25 |
+| 👛 For every wallet | Free ENS subname, personal crash plan, smart DCA, Runway Protect SDK |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph ENS["Sepolia · ENSv2"]
+    N["runwayagent.eth<br/>policy · plan hash · signers"]
+    L["live.runwayagent.eth<br/>CCIP-Read"]
+    U["*.users.runwayagent.eth"]
+    I["ERC-8004 #11634"]
+  end
+  subgraph AGENT["runway-agent (Render)"]
+    A1["observe: oracle, pool, treasury, ENS"]
+    A2["buy data (x402)"]
+    A3["LLM proposal + baseline"]
+    A4["validator + stress test"]
+    A5["execute / schedule / heartbeat"]
+  end
+  subgraph HEDERA["Hedera testnet"]
+    P["RunwayPlan<br/>self-scheduling (HIP-1215)"]
+    G["OracleGuard · SwapGuard · BoardSwap"]
+    T["Treasury 2-of-3"]
+    S["SaucerSwap V1"]
+    C["HCS topics"]
+  end
+  SEL["x402 sellers"] -- data --> A2
+  N --> A1
+  A1 --> A2 --> A3 --> A4 --> A5
+  A5 -- heartbeat --> P
+  A5 -- swap / schedule --> G
+  A5 -- records --> C
+  A5 -- report.* buy.* --> N
+  P -- scheduled check --> P
+  P -- sell tranche --> S
+  G --> S
+  T -- allowance --> G
+  W["runway-web + CCIP gateway"] --> L
+  W -. reads .-> HEDERA
+  W -. reads .-> ENS
+```
+
+| Step | Where | What happens |
+|---|---|---|
+| 1. Policy | ENS | The Safe writes the policy records and `policy-hash`; board members sign ENSIP-28 consents |
+| 2. Observe | Agent | Reads and verifies the policy hash, board binding, treasury balances, the guarded price (oracle + pool) |
+| 3. Buy data | Agent → sellers | Pays for volatility and news over x402 when the value of information exceeds 10× the price and the ENS data budget allows |
+| 4. Decide | Agent | The LLM proposes an action in structured JSON; a deterministic baseline runs too; a validator re-checks every field against ENS; the downgrade ladder is LLM → baseline → hold |
+| 5. Act | Agent → Hedera | Within the auto-approve limit: `SwapGuard` swap from the allowance. Above it: a native schedule of `BoardSwap` for the board to sign |
+| 6. Plan | Agent → ENS | The planner drafts a crisis plan, stress-tests it and publishes `plan.draft-hash` + stress report; the board approves the hash |
+| 7. Run | Hedera | `RunwayPlan.check()` runs on schedule, evaluates the rules against the guarded price and the heartbeat, sells tranches, books the next check |
+| 8. Audit | HCS + ENS | Every step is an HCS record; `report.*` and CCIP-Read expose the live state |
+
+## Components
+
+| Component | Path | What it does |
+|---|---|---|
+| Web app | `apps/web` | Next.js. Dashboard, treasury profile `/n/[ensName]`, decision log `/log`, wallet app `/me`, CCIP-Read gateway `/api/ccip`, ERC-8004 registration file |
+| Agent | `apps/agent` | Tick loop: observe → buy data → decide → execute → heartbeat → report. Planner, stress simulator, LLM clients (NVIDIA, Gemini, Anthropic), wallet services (personal plans, DCA) |
+| Example seller | `apps/seller` | x402 seller: two competing volatility sellers (A and B) and a news digest (GDELT), paid in HBAR |
+| `@runway/core` | `packages/core` | Canonical JSON + hash, policy/plan schemas, runway maths, the rule evaluator (shared test vectors with Solidity), guarded price, watchdog, HCS-14 UAID |
+| `@runway/hedera` | `packages/hedera` | Mirror client, HCS envelopes, SDK helpers, key handling |
+| `@runway/ens` | `packages/ens` | ENSv2 reads/writes, CCIP-Read gateway + verifier, ENSIP-24/25/26/28/31 helpers |
+| `@runway/dex` | `packages/dex` | SaucerSwap V1/V2 quotes, impact, splitting, guarded swap, pool alignment |
+| `@runway/config` | `packages/config` | Network constants, per-role env loading, `deployments/<network>.json` |
+| `@runway/protect` | `packages/protect` | Heartbeat SDK for third-party agents protected by their own RunwayPlan |
+| Contracts | `contracts/src` | `RunwayPlan`, `PlanFactory`, `PlanEvaluator`, `OracleGuard`, `SwapGuard`, `BoardSwap`, `DcaVault`, `RunwayOffchainResolver`, `RunwayUsers` (Foundry, 70 tests) |
+| Scripts | `scripts` | Setup, deploy, plan lifecycle (`pnpm plan …`), ENS setup, verification, secret scan |
+
+## Deployed contracts and accounts (testnet)
+
+All IDs come from [`packages/config/deployments/testnet.json`](packages/config/deployments/testnet.json).
+
+**Hedera testnet**
+
+| Name | ID | EVM address | Role |
+|---|---|---|---|
+| RunwayPlan v3 (main) | [0.0.11729685](https://hashscan.io/testnet/contract/0.0.11729685) | `0x5ae5035acf46b5dce4672d8cc7f63854c1073f83` | The treasury's self-scheduling crisis plan |
+| PlanFactory | [0.0.11723568](https://hashscan.io/testnet/contract/0.0.11723568) | `0x83738d71671678ddb9abe808ef08bfef5ae3fce4` | Registry of every plan (treasury and wallets) |
+| OracleGuard | [0.0.11728561](https://hashscan.io/testnet/contract/0.0.11728561) | `0xb8c95244aaaa8959cba33fce90b853ce961401ed` | Chainlink freshness, jump confirmation, DEX band |
+| SwapGuard | [0.0.11728562](https://hashscan.io/testnet/contract/0.0.11728562) | `0x4ffc9d921efafc18ac7fe6b812b19b02819ec0dc` | Agent swaps from the board's capped allowance |
+| BoardSwap | [0.0.11728563](https://hashscan.io/testnet/contract/0.0.11728563) | `0xe566ef1451272ed44969c0440342626b640ebf9c` | Large swaps via board-signed schedules |
+| DcaVault | [0.0.11733638](https://hashscan.io/testnet/contract/0.0.11733638) | `0xc13597da66d5c09661c32d405a73aa21977cee70` | Smart DCA for wallets |
+| OracleGuard (DCA) | [0.0.11733637](https://hashscan.io/testnet/contract/0.0.11733637) | `0x65e1009e1edbac18bb515518e09d1f9c998f89d7` | Price guard for the DCA vault |
+| Demo wallet plan | [0.0.11744001](https://hashscan.io/testnet/contract/0.0.11744001) | `0x0d37e2a18a60b85bf40356727545186cbb9d94a0` | Staged outage demo: sold with the agent offline |
+| Treasury (2-of-3) | [0.0.11718021](https://hashscan.io/testnet/account/0.0.11718021) | | Holds HBAR + rtUSD |
+| Agent account | [0.0.11713608](https://hashscan.io/testnet/account/0.0.11713608) | `0xF9c18A176D7580D08797726B5215bE8eF5837b71` | Heartbeats, HCS, x402, swaps within limits |
+| rtUSD (test stand-in for USDC) | [0.0.11728533](https://hashscan.io/testnet/token/0.0.11728533) | | 6-decimals HTS token (disclosed) |
+| WHBAR/rtUSD pool (SaucerSwap V1) | | `0xae2becebd0a6287c03b7ba36694ddecfbc13e6d0` | Seeded by us at the oracle price |
+| HCS topics | [decisions 0.0.11718228](https://hashscan.io/testnet/topic/0.0.11718228) · [plans 0.0.11718230](https://hashscan.io/testnet/topic/0.0.11718230) · [governance 0.0.11718232](https://hashscan.io/testnet/topic/0.0.11718232) | | Audit trail |
+
+**Sepolia (ENSv2)**
+
+| Name | Address | Role |
+|---|---|---|
+| `runwayagent.eth` owner (Safe) | `0x6E915b09aFD407B6670e1eeE626e90e18eB09bc2` | Board multisig owning the name |
+| PermissionedResolver | `0x4C0fC82ca625FcC79aeE314A26BCD399214aC956` | Policy records with per-key roles |
+| Subregistry | `0xF89F0f9dC2252fEF462BfA86f2001F850dB732DC` | `*.runwayagent.eth` |
+| RunwayOffchainResolver | `0x0f44e9c83277b98cb5cb4c64d7c9b28b540135f5` | CCIP-Read for `live.runwayagent.eth` |
+| RunwayUsers | `0xbae06c7a631857395be34811319fbdc6ec38afa4` | Resolver/registry for `*.users.runwayagent.eth` |
+| ERC-8004 IdentityRegistry | `0x8004A818BFB912233c491871b3d84c89A494BD9e` | Agent #11634 |
+
+## Quick start
+
+Requirements: Node 22 LTS, pnpm (via corepack), Git, Foundry. Commands are for Windows PowerShell; they work the
+same in bash.
 
 ```powershell
-cd C:\dev\Runway
+git clone https://github.com/Chirag126/Runway.git
+cd Runway
 corepack enable
-pnpm install            # also installs the secret-scan pre-commit hook
-Copy-Item .env.example .env   # then fill in .env (never commit it)
+pnpm install                 # also installs the secret-scan pre-commit hook
+Copy-Item .env.example .env  # fill in .env; it is git-ignored and must never be committed
 pnpm build
-pnpm test
-pnpm verify:network     # read-only checks of every external dependency
-pnpm hedera:setup --dry-run      # preview treasury + topic creation
-pnpm hedera:setup                # create them (idempotent, resumable)
-pnpm hedera:hcs-test             # agent writes to HCS, read back from the mirror node
-pnpm dex:seed --dry-run          # pool creation fee, amounts, balances
-pnpm dex:seed --usdc 20          # seed WHBAR/USDC on SaucerSwap V1 at the oracle price
-pnpm dex:quote                   # router quote must equal reserve maths
-pnpm dex:swap --hbar 1           # guarded swap, output to the treasury
-pnpm contracts:test              # Foundry tests (spike, OracleGuard, SwapGuard)
-pnpm guards:deploy               # deploy guards, board allowance, on-chain allowance probe
+pnpm test                    # TypeScript tests
+pnpm contracts:test          # Foundry tests
+pnpm verify:network          # read-only checks of every external dependency
 ```
 
-## Repository layout
+Run it locally:
 
+```powershell
+pnpm --filter @runway/web dev      # http://localhost:3000
+pnpm --filter @runway/agent start  # needs AGENT_* and an LLM key in .env
+pnpm seller                        # example x402 seller on :4021
 ```
-apps/        web, agent, example-seller, example-client   (from later phases)
-contracts/   Foundry project for Hedera contracts
-packages/    config (constants, env loader, deployments/<network>.json), hedera (mirror, keys, HCS, SDK wrappers),
-             core (canonical JSON + hash, policy, plan, runway maths, rule evaluator, test-vectors/)
-scripts/     verify-network, secret-scan, setup and deploy scripts
-docs/        EVIDENCE.md (sources and proofs), NOTES.md (decisions)
+
+Useful commands against the deployed testnet system:
+
+```powershell
+pnpm plan status                       # main plan: checks, gas, heartbeat, watchdog verdict
+pnpm plan arm                          # restart a stalled self-scheduling chain (check() is permissionless)
+pnpm plan:events --plan 0x0d37e2a18a60b85bf40356727545186cbb9d94a0   # decoded plan events
+pnpm ens:live --check                  # resolve live.runwayagent.eth through CCIP-Read and verify it
+pnpm agent:audit                       # read the agent's HCS log back and check for duplicates
 ```
+
+Deploying your own copy (treasury, topics, guards, plan, ENS) is described step by step in [BUILD.md](BUILD.md).
+
+## Known limitations
+
+| Limitation | Impact | Mitigation / status |
+|---|---|---|
+| Unaudited contracts, testnet only | Not for real funds | Mainnet needs `RUNWAY_ALLOW_MAINNET=yes`, tiny caps and the pause switch |
+| rtUSD instead of USDC, and a pool we seeded | No arbitrage on testnet, so the pool drifts from the oracle | `pnpm dex:align` re-aligns it; the price guard refuses to trade when the gap is above 3% |
+| Each scheduled check is budgeted at ~2.6 HBAR (5M gas limit, Hedera bills ≥80%) | Plans need regular gas top-ups | `pnpm plan fund`, low-balance events, the agent watchdog re-arms a stalled chain |
+| Render free tier sleeps after 15 min | First request can take ~30–50 s; CCIP-Read can time out on a cold start | The gateway keeps the last good agent health for 10 min |
+| CCIP-Read gateway is one signer | Trust in the gateway for `live.*` values | Every value is recomputable from chain data; the profile page shows the recomputation side by side |
+| MetaMask blocks HIP-906 `hbarApprove` on your own address | Allowance funding needs HashPack | `/me` defaults to escrow funding |
+| Contracts are not verified on HashScan | Events show as raw hex | `pnpm plan:events` decodes them from the mirror node |
+| LLM reasoning models can truncate | A truncated proposal is rejected and the deterministic baseline acts | Token floor raised; every outcome (accepted / rejected / why) is on HCS |
+| News is sparse | GDELT often has few Hedera headlines | 3-day window; "no news" is a valid, zero-risk answer |
+| USDC → HBAR direction | No swap path for buying HBAR back in the treasury flow yet | Selling HBAR (the crisis direction) is fully supported |
+| ENSv2 mainnet not live yet | Sepolia only | Config switch `ensv2Live` per network |
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [docs/HEDERA.md](docs/HEDERA.md) | Every Hedera feature used, the contracts, scheduling, guards, HCS, x402, identity |
+| [docs/ENSv2.md](docs/ENSv2.md) | Name tree, records, roles, ENSIP-28/26/25/31, CCIP-Read, user subnames |
+| [docs/LLM_AGENTS.md](docs/LLM_AGENTS.md) | How the agent decides: data, LLM providers, validator, stress test, execution, failure modes |
+| [docs/EVIDENCE.md](docs/EVIDENCE.md) | Sources for every external fact and on-chain proof links |
+| [docs/SPIKE-HIP1215.md](docs/SPIKE-HIP1215.md) | The self-scheduling + swap spike |
+| [docs/NOTES.md](docs/NOTES.md) | Engineering decisions, phase by phase |
+| [BUILD.md](BUILD.md) | Full deployment from scratch, and how the project was built |
+| [AGENTS.md](AGENTS.md) | Rules and commands for anyone (human or AI) working on this repo |
 
 ## Security
 
-- Secrets live only in `.env` (git-ignored) and in Render's environment settings.
-- Each service loads only its own keys (`packages/config/src/env.ts`).
+- Private keys and API keys live only in `.env` (git-ignored) and in Render's environment settings.
+- Each service loads only its own keys (`packages/config/src/env.ts`): the agent gets the agent key, the gateway its
+  signer key, the seller its seller key. Board keys are used only by local scripts and wallets.
 - A pre-commit hook blocks commits that contain keys or `.env` files.
 
 ## What was set up before the event
