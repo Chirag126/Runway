@@ -158,7 +158,7 @@ agent silent  ──► no heartbeat for > 60 min ──► FALLBACK rules armed
 | Who reads it | The contract, at every scheduled check: FALLBACK rules report `HEARTBEAT_FRESH` until `now − lastHeartbeat > timeout` |
 | The record | Every beat is `heartbeat-sent` on HCS; every skipped beat is `heartbeat-withheld` **with the reasons** |
 
-**Why it is smart: a heartbeat you have to earn**
+**A Heartbeat you have to earn**
 
 Most "dead man's switches" only ask whether a process is running. Runway's agent beats only if all of these pass:
 
