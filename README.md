@@ -136,6 +136,56 @@ Replay it: `pnpm plan:events --plan 0x0d37e2a18a60b85bf40356727545186cbb9d94a0 -
 trigger was staged 2% above the price so the outage could be shown on demand; it is labelled "STAGED OUTAGE DEMO"
 on-chain. A real plan triggers on a price drop.)
 
+## The heartbeat
+
+The heartbeat is a one-line contract call, `RunwayPlan.heartbeat()`, that records "the agent is alive **and** sure of
+its facts" on Hedera. It is the switch between the two brains of the system: the live AI agent and the
+pre-approved plan.
+
+```
+agent healthy ──► heartbeat() every ~20 min ──► FALLBACK rules blocked   (HEARTBEAT_FRESH)
+agent silent  ──► no heartbeat for > 60 min ──► FALLBACK rules armed      (plan acts alone)
+```
+
+**How it works**
+
+| Piece | Detail |
+|---|---|
+| Who may beat | Only the plan's agent address (`NotAgent` revert otherwise), so nobody can fake "alive" |
+| What is stored | `lastHeartbeat = block.timestamp`, plus a `Heartbeat` event |
+| The timeout | `heartbeat-timeout` comes from the board's ENS policy (3600 s on testnet). The agent refuses to beat a plan whose timeout differs from ENS |
+| The rhythm | Three beats per timeout (every ~20 min for a 60 min timeout), so one missed tick or a slow RPC never lets the plan go stale by accident |
+| Who reads it | The contract, at every scheduled check: FALLBACK rules report `HEARTBEAT_FRESH` until `now − lastHeartbeat > timeout` |
+| The record | Every beat is `heartbeat-sent` on HCS; every skipped beat is `heartbeat-withheld` **with the reasons** |
+
+**Why it is smart: a heartbeat you have to earn**
+
+Most "dead man's switches" only ask whether a process is running. Runway's agent beats only if all of these pass:
+
+| Gate | If it fails |
+|---|---|
+| ENS policy records match `policy-hash` | `policy-unverified` |
+| Board signers in ENS (ENSIP-28) match the treasury's 2-of-3 key | `signer-mismatch` |
+| Plan is deployed, active and not paused | `no-plan` / `plan-inactive` / `plan-paused` |
+| Plan's heartbeat timeout equals the ENS policy | `plan-policy-mismatch` |
+| Treasury readable from the mirror node | `treasury-unreadable` |
+| Agent holds ≥ 0.5 HBAR | `agent-unfunded` |
+| Agent key present | `read-only` |
+
+So the heartbeat means more than "the server is up". It means **the agent can still prove it is acting under the rules
+the board approved**. A hacked, misconfigured, unfunded or confused agent goes quiet on purpose, and the plan that
+the board approved and the stress test passed takes over. Fail-closed, by design.
+
+**One heartbeat, many uses**
+
+| Use | How |
+|---|---|
+| Treasury crisis plan | Runway's agent beats `RunwayPlan 0.0.11729685` |
+| Every wallet's personal plan | Runway's agent beats each user plan it is named on in `PlanFactory` |
+| Other AI agents (Runway Protect) | A third-party agent names *itself* as the plan's agent and calls `protect().heartbeat()`; if it crashes, its own plan protects its own funds. Runway never signs for it |
+| Status everywhere | The dashboard shows "heartbeat fresh" or "agent offline: fallback rules armed", and `live.runwayagent.eth` serves it through ENS |
+| Proof of the outage | Demo plan: `HEARTBEAT_FRESH` on checks #1–#4, agent suspended, `EXECUTE` on #5 and #6 |
+
 ## Highlights
 
 | | |
