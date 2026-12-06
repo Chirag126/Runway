@@ -4,7 +4,7 @@
 runs it on its own schedule, even when the agent is offline.**
 
 > Built for ETHGlobal **Agentic Markets** (Dec 3–6, 2026). Targets: Hedera *Smartest DeFi Agent* and ENS *Best
-> Integration of AI Agents with ENSv2*. **Testnet only (Hedera testnet + Sepolia ENSv2). Contracts are unaudited.**
+> Integration of AI Agents with ENSv2*. ** (Hedera testnet + Sepolia ENSv2).**
 
 - Live app: https://runway-web-mdff.onrender.com (Render free tier: the first request after idle can take ~30–50 s)
 - Agent health: https://runway-agent-h20s.onrender.com/health
