@@ -5,7 +5,7 @@ Every external fact Runway relies on, where it came from, and its live status. O
 
 Status: **PASS** verified · **WARN** works with the listed fallback · **FAIL** blocks · **TODO** proven in a later phase.
 
-## 1. Sources checked on 2026-12-03 (Phase 1)
+## 1. Sources checked 
 
 | Item | Value used | Source | Status |
 |---|---|---|---|
@@ -14,7 +14,7 @@ Status: **PASS** verified · **WARN** works with the listed fallback · **FAIL**
 | Hedera JS SDK | `@hiero-ledger/sdk` (replaces `@hashgraph/sdk`) | docs.hedera.com glossary and quickstart ("publishes as `@hiero-ledger/sdk`, which replaces the earlier `@hashgraph/sdk`") | PASS (docs) |
 | HIP-551 atomic batch | live since services v0.66; JS SDK v2.64.0+; inner txs may include at most one contract call, and it must be last | docs.hedera.com release notes (services v0.66) and transaction properties page | PASS (docs); live probe in verify |
 | Hedera EVM version | Cancun opcodes and Pectra precompiles supported; EIP-7702 not supported | docs.hedera.com/evm/development/deploying FAQ | PASS (docs) → `evm_version = "cancun"` |
-| HIP-1215 self-scheduling + swap | Schedule Service `0x16b`; `scheduleCall` 0x6f5bfde8, `hasScheduleCapacity` 0xdfb4a999, `deleteSchedule(address)` 0x72d42394; live on testnet since services v0.68 | docs.hedera.com schedule-service page and release notes | Phase 4 spike: see docs/SPIKE-HIP1215.md |
+| HIP-1215 self-scheduling + swap | Schedule Service `0x16b`; `scheduleCall` 0x6f5bfde8, `hasScheduleCapacity` 0xdfb4a999, `deleteSchedule(address)` 0x72d42394; live on testnet since services v0.68 | docs.hedera.com schedule-service page and release notes | spike: see docs/SPIKE-HIP1215.md |
 | Chainlink HBAR/USD (testnet) | `0x59bC155EB6c6C415fE43255aF66EcF0523c92B4a` | Hedera `hedera-example-chainlink-price-feeds` repo (brief) | live check in verify (freshness) |
 | Chainlink HBAR/USD (mainnet) | not set: `HBAR_USD_FEED_ADDRESS` | Chainlink feed page (network = Hedera), to be read before mainnet | TODO before mainnet |
 | USDC | testnet `0.0.429274` · mainnet `0.0.456858` | brief; live decimals check in verify | see verify run |
@@ -23,7 +23,7 @@ Status: **PASS** verified · **WARN** works with the listed fallback · **FAIL**
 
 ### SaucerSwap contract IDs
 
-Source: docs.saucerswap.finance/developers/contracts (fetched 2026-12-03). Mainnet IDs match the brief's reference IDs.
+Source: docs.saucerswap.finance/developers/contracts . Mainnet IDs match the brief's reference IDs.
 
 | Contract | Testnet | Mainnet |
 |---|---|---|
@@ -42,7 +42,7 @@ critical path: on-chain quotes are the source of truth.
 
 ### ENSv2 contracts
 
-Source: docs.ens.domains/learn/deployments (fetched 2026-12-03).
+Source: docs.ens.domains/learn/deployments .
 
 | Contract | Sepolia | Mainnet |
 |---|---|---|
@@ -56,8 +56,7 @@ Source: docs.ens.domains/learn/deployments (fetched 2026-12-03).
 
 **Important:** the same page states that the **mainnet ENSv2 contracts are deployed but not yet live**; mainnet
 resolution and registration still go through ENSv1. Sepolia ENSv2 is live. Config: `ensv2Live` is `true` on Sepolia,
-`false` on mainnet. The ENSv2 role functions (per-key `ROLE_SET_TEXT`) are taken from the deployed resolver's ABI in
-Phase 9, not assumed.
+`false` on mainnet. The ENSv2 role functions (per-key `ROLE_SET_TEXT`) are taken from the deployed resolver's ABI .
 
 ## 2. Fallbacks if a check is not green
 
@@ -70,7 +69,7 @@ Phase 9, not assumed.
 | Blocky402 missing `hedera:testnet` | x402.org facilitator (testnet only) |
 | ENSv2 not live on mainnet | mainnet name uses ENSv1 resolution until ENSv2 launches |
 
-## 3. Phase 2 proofs (testnet)
+## 3. Testnet
 
 Filled from `packages/config/deployments/testnet.json` and the script output.
 
@@ -83,7 +82,7 @@ Filled from `packages/config/deployments/testnet.json` and the script output.
 | Topic runway.governance | | |
 | HCS round-trip message | | |
 
-## 4. Phase 5 proofs (testnet)
+## 4. Testnet items
 
 | Item | Value | Link |
 |---|---|---|
@@ -92,7 +91,7 @@ Filled from `packages/config/deployments/testnet.json` and the script output.
 | Live quote test (router == reserve maths) | | |
 | Manual swap HBAR -> USDC paid to the treasury | | |
 
-## 5. Phase 6 proofs (testnet)
+## 5. Testnet value
 
 | Item | Value | Link |
 |---|---|---|
@@ -101,7 +100,7 @@ Filled from `packages/config/deployments/testnet.json` and the script output.
 | Board HBAR allowance treasury -> SwapGuard | | |
 | Allowance probe (outcome: direct / agent-pull-fallback, response codes) | | |
 
-## 6. Phase 7 proofs
+## 6. Forge proofs
 
 - `forge test` — `PlanEvaluatorVectorsTest` (all shared vectors), `RunwayPlanTest` (activation rights, early/double
   no-op, crash execution to the treasury, FALLBACK after heartbeat timeout, failed-swap rollback, stale oracle,
@@ -109,14 +108,14 @@ Filled from `packages/config/deployments/testnet.json` and the script output.
 - `pnpm plan:deploy`: v1 `0.0.11723569` (`0x66459bd9…01fd70`), v2 `0.0.11723712` (`0x6d3b031c…b51d4`), v3
   `0.0.11729685` (`0x81e37420…00f9f7`); plan files in `packages/config/deployments/plans/`; see section 11.
 
-## 7. Phase 8 proofs
+## 7. Plans activate
 
 - `pnpm plan go`: board-signed allowance + `activatePlan` schedules executed as the treasury, then the first
   self-fired check. The v3 plan has since booked 26+ checks on its own ([HashScan](https://hashscan.io/testnet/contract/0.0.11729685)).
 - `pnpm plan break-test`: passed on testnet (pause, broken chain, unpause, watchdog re-arm, restored self-fired
   check). `pnpm plan status` shows the live chain state at any time.
 
-## 8. Phase 9 proofs (Sepolia)
+## 8. Sepolia proofs
 
 | Proof | Value |
 |---|---|
@@ -126,7 +125,7 @@ Filled from `packages/config/deployments/testnet.json` and the script output.
 | Agent role test: wrote `report.status` | [0x01fe31fa…bb56e4e](https://sepolia.etherscan.io/tx/0x01fe31fa05392344c66d1697971e336799821cb712f2c5f7abdbb5ab4bb56e4e) |
 | Agent role test: `max-trade` denied | reverts `EACUnauthorizedAccountRoles` (simulated, recorded in deployments) |
 
-## 9. Phase 10 proofs (Sepolia + Hedera testnet)
+## 9. Sepolia + Hedera testnet proofs
 
 | Proof | Value |
 |---|---|
@@ -134,15 +133,8 @@ Filled from `packages/config/deployments/testnet.json` and the script output.
 | Signer match vs the 2-of-3 treasury key | OK (dashboard: "3 of 3 consents verified · signers match") |
 | Simulated mismatch refused and logged | HCS governance `0.0.11718232`, sequence 1, tx `0.0.11713608@1796364732.456420909` |
 
-## 10. Verify runs
 
-Run `pnpm verify:network` twice and paste `.verify/testnet-latest.md` below each time.
-
-<!-- paste verify run 1 here -->
-
-<!-- paste verify run 2 here -->
-
-## 11. Proofs from Phases 11–22 and the demo
+## 10. Demo proofs
 
 ### Hedera testnet deployments
 
