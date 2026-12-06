@@ -20,6 +20,7 @@ runs it on its own schedule, even when the agent is offline.**
 - [Runway before the outage](#runway-before-the-outage)
   - [What would happen without the outage protection](#what-would-happen-without-the-outage-protection)
 - [The Outage Problem, solved](#the-outage-problem-solved)
+- [What happens on-chain during an outage](#what-happens-on-chain-during-an-outage)
 - [The Heartbeat](#the-heartbeat)
 - [Highlights](#highlights)
 - [Architecture](#architecture)
@@ -162,6 +163,23 @@ Note: this demo plan's only heartbeat was its activation. A bug (fixed after the
 Replay it: `pnpm plan:events --plan 0x0d37e2a18a60b85bf40356727545186cbb9d94a0 --limit 40`. (The demo plan's fallback
 trigger was staged 2% above the price so the outage could be shown on demand; it is labelled "STAGED OUTAGE DEMO"
 on-chain. A real plan triggers on a price drop.)
+
+## What happens on-chain during an outage
+
+Step by step, every row below is a transaction or a contract check on Hedera (row 9 is ENS):
+
+| # | On-chain activity | What it achieves |
+|---|---|---|
+| 1 | Healthy agent calls `heartbeat()` about every 20 min | Fallback rule stays blocked: checks report `HEARTBEAT_FRESH` |
+| 2 | Agent goes offline (or **goes quiet on purpose** if it cannot verify the policy, board or funding) | No more heartbeats |
+| 3 | After the board's timeout (60 min on testnet), the heartbeat is stale | Fallback rule arms |
+| 4 | The plan's self-scheduled `check()` runs (a Hedera schedule booked by the previous check) | No server needed |
+| 5 | The check reads the guarded price (Chainlink + pool, freshness, max move) | No selling on a bad or manipulated price |
+| 6 | It sells one tranche of HBAR on SaucerSwap, with slippage limit, per-sale and daily caps | Locks in dollar value, so the runway stops shrinking |
+| 7 | It books the next check, then repeats | Gradual selling, not panic |
+| 8 | Stops when the price recovers above the stop price, the tranches are used, or the budget is empty | Never sells more than approved |
+| 9 | Throughout, `live.runwayagent.eth` (ENS, CCIP-Read) and the profile page keep showing the runway from chain data | The board sees the truth while the agent is down |
+| 10 | Anyone can call `check()` if the chain ever stalls; it never runs early or twice | No single point of failure |
 
 ## The Heartbeat
 
