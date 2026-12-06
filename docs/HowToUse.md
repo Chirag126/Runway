@@ -8,6 +8,7 @@ Runway runs on **Hedera testnet** and **Sepolia** (ENSv2). Contracts are unaudit
 | Your wallet | https://runway-web-mdff.onrender.com/me |
 | Treasury profile | https://runway-web-mdff.onrender.com/n/runwayagent.eth |
 | Decision log (HCS) | https://runway-web-mdff.onrender.com/log |
+| Who uses Runway | https://runway-web-mdff.onrender.com/users |
 | Agent status | https://runway-agent-h20s.onrender.com/health |
 
 The app runs on Render's free tier: the first load after a quiet period can take 30–50 seconds.

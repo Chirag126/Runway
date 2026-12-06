@@ -3,6 +3,8 @@ import { ChecksLeftCard, ExecutionsCard, PriceCard } from "@/components/profile/
 import { CardSkeleton } from "@/components/status/card-shell";
 import { AgentCard, BoardCard, PlanCard, PolicyCard, TreasuryCard } from "@/components/status/cards";
 import { getPolicy } from "@/lib/server/data";
+import { getUsers } from "@/lib/server/users-data";
+import { fmtHbar } from "@/lib/format";
 import { webConfig } from "@/lib/server/config";
 
 // Live chain data on every request (with a 30 s server cache); never prerendered at build time.
@@ -47,6 +49,11 @@ export default async function Home() {
           <ChecksLeftCard />
         </Suspense>
       </section>
+      <section className="mt-4" aria-label="Users">
+        <Suspense fallback={<CardSkeleton title="Wallets protected" />}>
+          <UsersStrip />
+        </Suspense>
+      </section>
       <section className="mt-4" aria-label="Recent swaps">
         <Suspense fallback={<CardSkeleton title="Recent swaps (HCS)" />}>
           <ExecutionsCard limit={8} swapsOnly />
@@ -54,5 +61,20 @@ export default async function Home() {
       </section>
       {cfg.ensRpcIsPublicFallback ? <p className="mt-8 text-xs text-muted-foreground">ENS reads use a public Sepolia RPC.</p> : null}
     </main>
+  );
+}
+
+async function UsersStrip() {
+  const u = await getUsers().catch(() => null);
+  if (!u) return null;
+  const t = u.totals;
+  return (
+    <a href="/users" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4 text-sm hover:bg-muted/40">
+      <span>
+        <span className="font-medium">{t.wallets} wallets</span> use Runway · {t.plans} crash plans ({t.activePlans} running) · {t.names} ENS names · {t.ownAgents} agents on Runway Protect ·{" "}
+        {fmtHbar(BigInt(t.soldTinybar))} HBAR sold by plans on their own
+      </span>
+      <span className="text-primary">See all users →</span>
+    </a>
   );
 }

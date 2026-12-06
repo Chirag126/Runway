@@ -32,6 +32,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <a href="/log" className="text-sm text-muted-foreground hover:text-foreground">
               Log
             </a>
+            <a href="/users" className="text-sm text-muted-foreground hover:text-foreground">
+              Users
+            </a>
             <a href="/me" className="text-sm text-muted-foreground hover:text-foreground">
               For your wallet
             </a>
