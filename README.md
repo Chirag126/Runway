@@ -62,6 +62,57 @@ crash-protection plan from MetaMask or HashPack, or run a smart DCA vault. Other
 
 **Runway:** the board-approved ENSv2 plan keeps running on Hedera, selling in capped, oracle-checked tranches until the agent is back.
 
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph ENS["Sepolia · ENSv2"]
+    N["runwayagent.eth<br/>policy · plan hash · signers"]
+    L["live.runwayagent.eth<br/>CCIP-Read"]
+    U["*.users.runwayagent.eth"]
+    I["ERC-8004 #11634"]
+  end
+  subgraph AGENT["runway-agent (Render)"]
+    A1["observe: oracle, pool, treasury, ENS"]
+    A2["buy data (x402)"]
+    A3["LLM proposal + baseline"]
+    A4["validator + stress test"]
+    A5["execute / schedule / heartbeat"]
+  end
+  subgraph HEDERA["Hedera testnet"]
+    P["RunwayPlan<br/>self-scheduling (HIP-1215)"]
+    G["OracleGuard · SwapGuard · BoardSwap"]
+    T["Treasury 2-of-3"]
+    S["SaucerSwap V1"]
+    C["HCS topics"]
+  end
+  SEL["x402 sellers"] -- data --> A2
+  N --> A1
+  A1 --> A2 --> A3 --> A4 --> A5
+  A5 -- heartbeat --> P
+  A5 -- swap / schedule --> G
+  A5 -- records --> C
+  A5 -- report.* buy.* --> N
+  P -- scheduled check --> P
+  P -- sell tranche --> S
+  G --> S
+  T -- allowance --> G
+  W["runway-web + CCIP gateway"] --> L
+  W -. reads .-> HEDERA
+  W -. reads .-> ENS
+```
+
+| Step | Where | What happens |
+|---|---|---|
+| 1. Policy | ENS | The Safe writes the policy records and `policy-hash`; board members sign ENSIP-28 consents |
+| 2. Observe | Agent | Reads and verifies the policy hash, board binding, treasury balances, the guarded price (oracle + pool) |
+| 3. Buy data | Agent → sellers | Pays for volatility and news over x402 when the value of information exceeds 10× the price and the ENS data budget allows |
+| 4. Decide | Agent | The LLM proposes an action in structured JSON; a deterministic baseline runs too; a validator re-checks every field against ENS; the downgrade ladder is LLM → baseline → hold |
+| 5. Act | Agent → Hedera | Within the auto-approve limit: `SwapGuard` swap from the allowance. Above it: a native schedule of `BoardSwap` for the board to sign |
+| 6. Plan | Agent → ENS | The planner drafts a crisis plan, stress-tests it and publishes `plan.draft-hash` + stress report; the board approves the hash |
+| 7. Run | Hedera | `RunwayPlan.check()` runs on schedule, evaluates the rules against the guarded price and the heartbeat, sells tranches, books the next check |
+| 8. Audit | HCS + ENS | Every step is an HCS record; `report.*` and CCIP-Read expose the live state |
+
 ## How the Hedera core works
 
 | What | How Runway uses it | Why it matters |
@@ -243,57 +294,6 @@ the board approved and the stress test passed takes over. Fail-closed, by design
 | 💸 Pays for its data | x402 in HBAR to competing sellers, scored by receipts, budget from ENS |
 | 🪪 On-chain identity | ERC-8004 #11634 + HCS-14 UAID, linked by ENSIP-25 |
 | 👛 For every wallet | Free ENS subname, personal crash plan, smart DCA, Runway Protect SDK |
-
-## Architecture
-
-```mermaid
-flowchart LR
-  subgraph ENS["Sepolia · ENSv2"]
-    N["runwayagent.eth<br/>policy · plan hash · signers"]
-    L["live.runwayagent.eth<br/>CCIP-Read"]
-    U["*.users.runwayagent.eth"]
-    I["ERC-8004 #11634"]
-  end
-  subgraph AGENT["runway-agent (Render)"]
-    A1["observe: oracle, pool, treasury, ENS"]
-    A2["buy data (x402)"]
-    A3["LLM proposal + baseline"]
-    A4["validator + stress test"]
-    A5["execute / schedule / heartbeat"]
-  end
-  subgraph HEDERA["Hedera testnet"]
-    P["RunwayPlan<br/>self-scheduling (HIP-1215)"]
-    G["OracleGuard · SwapGuard · BoardSwap"]
-    T["Treasury 2-of-3"]
-    S["SaucerSwap V1"]
-    C["HCS topics"]
-  end
-  SEL["x402 sellers"] -- data --> A2
-  N --> A1
-  A1 --> A2 --> A3 --> A4 --> A5
-  A5 -- heartbeat --> P
-  A5 -- swap / schedule --> G
-  A5 -- records --> C
-  A5 -- report.* buy.* --> N
-  P -- scheduled check --> P
-  P -- sell tranche --> S
-  G --> S
-  T -- allowance --> G
-  W["runway-web + CCIP gateway"] --> L
-  W -. reads .-> HEDERA
-  W -. reads .-> ENS
-```
-
-| Step | Where | What happens |
-|---|---|---|
-| 1. Policy | ENS | The Safe writes the policy records and `policy-hash`; board members sign ENSIP-28 consents |
-| 2. Observe | Agent | Reads and verifies the policy hash, board binding, treasury balances, the guarded price (oracle + pool) |
-| 3. Buy data | Agent → sellers | Pays for volatility and news over x402 when the value of information exceeds 10× the price and the ENS data budget allows |
-| 4. Decide | Agent | The LLM proposes an action in structured JSON; a deterministic baseline runs too; a validator re-checks every field against ENS; the downgrade ladder is LLM → baseline → hold |
-| 5. Act | Agent → Hedera | Within the auto-approve limit: `SwapGuard` swap from the allowance. Above it: a native schedule of `BoardSwap` for the board to sign |
-| 6. Plan | Agent → ENS | The planner drafts a crisis plan, stress-tests it and publishes `plan.draft-hash` + stress report; the board approves the hash |
-| 7. Run | Hedera | `RunwayPlan.check()` runs on schedule, evaluates the rules against the guarded price and the heartbeat, sells tranches, books the next check |
-| 8. Audit | HCS + ENS | Every step is an HCS record; `report.*` and CCIP-Read expose the live state |
 
 ## Components
 
