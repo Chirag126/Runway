@@ -349,8 +349,17 @@ export function createRuntime(log: (s: string) => void): AgentRuntime {
               }
             }
             if (factoryAddr) {
-              const r = await mirror.get<{ logs: { topics: string[] }[] }>(`/api/v1/contracts/${factoryAddr}/results/logs?topic0=${PLAN_CREATED}&order=desc&limit=100`).catch(() => null);
-              for (const l of r?.logs ?? []) {
+              // No topic0 filter: the mirror node rejects topic filters without a timestamp range (HTTP 400), which
+              // silently returned no user plans, so personal plans were never heartbeated. Filter in code instead.
+              const logs: { topics: string[] }[] = [];
+              let path: string | null = `/api/v1/contracts/${factoryAddr}/results/logs?order=desc&limit=100`;
+              for (let page = 0; path && page < 3; page++) {
+                const r: { logs: { topics: string[] }[]; links?: { next: string | null } } | null = await mirror.get<{ logs: { topics: string[] }[]; links?: { next: string | null } }>(path).catch(() => null);
+                if (!r) throw new Error("PlanFactory logs unreadable from the mirror node");
+                logs.push(...r.logs.filter((l) => (l.topics[0] ?? "").toLowerCase() === PLAN_CREATED.toLowerCase()));
+                path = r.links?.next ?? null;
+              }
+              for (const l of logs) {
                 const treasury = `0x${(l.topics[1] ?? "").slice(26)}`.toLowerCase();
                 const planAddr = `0x${(l.topics[2] ?? "").slice(26)}` as Address;
                 if (treasury === boardTreasuryEvm || out.get(treasury)?.plan) continue;

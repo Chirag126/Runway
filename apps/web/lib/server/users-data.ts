@@ -43,6 +43,10 @@ export interface UserRow {
     soldTinybar: string;
     ownAgent: boolean;
   } | null;
+  /** every plan this wallet registered, newest first (`plan` is the newest) */
+  plans: string[];
+  /** HBAR sold by all of this wallet's plans */
+  soldTinybar: string;
   dca: { active: boolean; buys: number } | null;
   firstSeen: number;
 }
@@ -84,7 +88,7 @@ export async function getUsers(): Promise<UsersData> {
   const row = (evm: string, at: number): UserRow => {
     const k = evm.toLowerCase();
     let r = users.get(k);
-    if (!r) users.set(k, (r = { evm: k, accountId: null, name: null, plan: null, dca: null, firstSeen: at }));
+    if (!r) users.set(k, (r = { evm: k, accountId: null, name: null, plan: null, plans: [], soldTinybar: "0", dca: null, firstSeen: at }));
     r.firstSeen = Math.min(r.firstSeen, at);
     return r;
   };
@@ -100,6 +104,7 @@ export async function getUsers(): Promise<UsersData> {
         const a = ev.args as { treasury: Address; plan: Address };
         if (a.treasury.toLowerCase() === treasuryEvm) continue;
         const r = row(a.treasury, secs(l.timestamp));
+        if (!r.plans.includes(a.plan)) r.plans.push(a.plan);
         if (!r.plan || r.plan.createdAt < secs(l.timestamp)) {
           r.plan = { address: a.plan, contractId: null, createdAt: secs(l.timestamp), state: "unreadable", checks: 0, lastHeartbeat: 0, heartbeatFresh: false, soldTinybar: "0", ownAgent: false };
         }
@@ -159,6 +164,21 @@ export async function getUsers(): Promise<UsersData> {
       r.accountId = acct?.account ?? null;
       if (!r.plan) return;
       const p = r.plan;
+      // HBAR sold across every plan of this wallet (older plans may have sold before a newer one replaced them)
+      const sold = await Promise.all(
+        r.plans.slice(0, 5).map(async (addr) => {
+          try {
+            const [b, l] = await Promise.all([
+              hed.readContract({ address: addr as Address, abi: PLAN_ABI, functionName: "budgetTinybar" } as never) as Promise<bigint>,
+              hed.readContract({ address: addr as Address, abi: PLAN_ABI, functionName: "budgetRemainingTinybar" } as never) as Promise<bigint>,
+            ]);
+            return b > l ? b - l : 0n;
+          } catch {
+            return 0n;
+          }
+        }),
+      );
+      r.soldTinybar = sold.reduce((a, b) => a + b, 0n).toString();
       try {
         const rd = <T,>(fn: string) => hed.readContract({ address: p.address as Address, abi: PLAN_ABI, functionName: fn } as never) as Promise<T>;
         const [active, paused, checks, next, last, timeout, budget, left, agent] = await Promise.all([
@@ -191,12 +211,12 @@ export async function getUsers(): Promise<UsersData> {
     rows,
     totals: {
       wallets: rows.length,
-      plans: plans.length,
+      plans: plans.reduce((n, r) => n + r.plans.length, 0),
       activePlans: plans.filter((r) => r.plan!.state === "self-scheduling" || r.plan!.state === "stalled").length,
       names: rows.filter((r) => r.name).length,
       ownAgents: plans.filter((r) => r.plan!.ownAgent).length,
       dca: rows.filter((r) => r.dca?.active).length,
-      soldTinybar: plans.reduce((s, r) => s + BigInt(r.plan!.soldTinybar), 0n).toString(),
+      soldTinybar: plans.reduce((s, r) => s + BigInt(r.soldTinybar), 0n).toString(),
     },
     asOf: now,
     errors,
