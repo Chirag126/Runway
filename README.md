@@ -393,6 +393,8 @@ What can go wrong in a crash, and what stops it. "Who enforces" matters: anythin
 
 ## Known limitations
 
+A fuller list of risks, with what happened on testnet and how each is handled: [docs/Drawbacks.md](docs/Drawbacks.md).
+
 | Limitation | Impact | Mitigation / status |
 |---|---|---|
 | Unaudited contracts, testnet only | Not for real funds | Mainnet needs `RUNWAY_ALLOW_MAINNET=yes`, tiny caps and the pause switch |
@@ -412,6 +414,7 @@ What can go wrong in a crash, and what stops it. "Who enforces" matters: anythin
 | Document | Contents |
 |---|---|
 | [docs/HowToUse.md](docs/HowToUse.md) | Step by step: protect your wallet, protect your own agent (Runway Protect), discover Runway, sell it data |
+| [docs/Drawbacks.md](docs/Drawbacks.md) | What can disrupt Runway: LLM retirement and failures, API rate limits, gas and funding, on-chain conditions, and what protects the treasury anyway |
 | [docs/HEDERA.md](docs/HEDERA.md) | Every Hedera feature used, the contracts, scheduling, guards, HCS, x402, identity |
 | [docs/ENSv2.md](docs/ENSv2.md) | Name tree, records, roles, ENSIP-28/26/25/31, CCIP-Read, user subnames |
 | [docs/LLM_AGENTS.md](docs/LLM_AGENTS.md) | How the agent decides: data, LLM providers, validator, stress test, execution, failure modes |
