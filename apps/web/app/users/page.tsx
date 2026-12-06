@@ -47,6 +47,7 @@ function Row({ r, hs, now }: { r: UserRow; hs: string; now: number }) {
             <p className="mt-1 font-mono text-xs">
               <Ext href={hashscan(hs, "contract", p.contractId ?? p.address)}>{p.contractId ?? short(p.address)}</Ext>
             </p>
+            {r.plans.length > 1 ? <p className="text-xs text-muted-foreground">latest of {r.plans.length} plans</p> : null}
           </>
         ) : (
           <span className="text-xs text-muted-foreground">no plan</span>
@@ -65,7 +66,7 @@ function Row({ r, hs, now }: { r: UserRow; hs: string; now: number }) {
         )}
       </td>
       <td className="py-3 pr-4 text-xs tabular-nums">{p ? p.checks : "—"}</td>
-      <td className="py-3 pr-4 text-xs tabular-nums">{p && p.soldTinybar !== "0" ? `${fmtHbar(BigInt(p.soldTinybar))} HBAR` : "—"}</td>
+      <td className="py-3 pr-4 text-xs tabular-nums">{r.soldTinybar !== "0" ? `${fmtHbar(BigInt(r.soldTinybar))} HBAR` : "—"}</td>
       <td className="py-3 text-xs">{r.dca ? `${r.dca.active ? "active" : "stopped"} · ${r.dca.buys} buys` : "—"}</td>
     </tr>
   );
@@ -92,7 +93,7 @@ export default async function UsersPage() {
 
       <section className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6" aria-label="Totals">
         <Stat label="Wallets" value={String(t.wallets)} />
-        <Stat label="Crash plans" value={String(t.plans)} hint={`${t.activePlans} running`} />
+        <Stat label="Crash plans" value={String(t.plans)} hint={`${t.activePlans} running now`} />
         <Stat label="ENS names" value={String(t.names)} />
         <Stat label="Own agents (Protect)" value={String(t.ownAgents)} />
         <Stat label="Active DCA" value={String(t.dca)} />

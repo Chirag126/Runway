@@ -129,12 +129,14 @@ ENSv2 is the plan's **source of truth:** the board's limits and the approved pla
 
 | Time (UTC, Dec 5) | Check | Rule result | What it shows |
 |---|---|---|---|
-| 10:41 | activated | `PlanActivated` with the approved hash | Plan live, agent heartbeating |
-| 10:42 → 11:26 | #1 – #4 | `NOT_TRIGGERED, HEARTBEAT_FRESH` | Agent alive: the fallback rule is blocked by the contract |
+| 10:41 | activated | `PlanActivated` with the approved hash | Activation counts as the first heartbeat |
+| 10:42 → 11:26 | #1 – #4 | `NOT_TRIGGERED, HEARTBEAT_FRESH` | Heartbeat younger than the 60 min timeout: the contract blocks the fallback rule |
 | — | | | **`runway-agent` suspended on Render** |
 | 11:41 | #5 | `NOT_TRIGGERED, EXECUTE` | Heartbeat stale: sold 0.3 HBAR → 0.0134 USD (tranche 1) |
 | 11:56 | #6 | `NOT_TRIGGERED, EXECUTE` | Sold 0.3 HBAR → 0.0134 USD (tranche 2), [HashScan](https://hashscan.io/testnet/transaction/1796471815.064913198) |
 | 12:11 | #7 | `NOT_TRIGGERED, DONE` | Both tranches used: the plan stops by itself |
+
+Note: this demo plan's only heartbeat was its activation. A bug (fixed after the demo) meant the agent did not find wallet plans, so it heartbeated only the treasury plan `0.0.11729685`, which shows regular `Heartbeat` events. The contract behaviour shown here (fresh → blocked, stale → sell) is the same either way.
 
 Replay it: `pnpm plan:events --plan 0x0d37e2a18a60b85bf40356727545186cbb9d94a0 --limit 40`. (The demo plan's fallback
 trigger was staged 2% above the price so the outage could be shown on demand; it is labelled "STAGED OUTAGE DEMO"
@@ -188,13 +190,13 @@ the board approved and the stress test passed takes over. Fail-closed, by design
 | Every wallet's personal plan | Runway's agent beats each user plan it is named on in `PlanFactory` |
 | Other AI agents (Runway Protect) | A third-party agent names *itself* as the plan's agent and calls `protect().heartbeat()`; if it crashes, its own plan protects its own funds. Runway never signs for it |
 | Status everywhere | The dashboard shows "heartbeat fresh" or "agent offline: fallback rules armed", and `live.runwayagent.eth` serves it through ENS |
-| Proof of the outage | Demo plan: `HEARTBEAT_FRESH` on checks #1–#4, agent suspended, `EXECUTE` on #5 and #6 |
+| Proof of the outage | Demo plan: `HEARTBEAT_FRESH` on checks #1–#4, then no heartbeat for over an hour with the agent suspended, `EXECUTE` on #5 and #6 |
 
 ## Highlights
 
 | | |
 |---|---|
-| 🛡️ Survives its own outage | 4 checks blocked while the agent was alive, then 2 tranches sold by the contract after it was suspended, then it stopped by itself |
+| 🛡️ Survives its own outage | 4 checks blocked while the heartbeat was fresh, then 2 tranches sold by the contract once it went stale with the agent suspended, then it stopped by itself |
 | ⏱️ No keeper | HIP-1215 self-scheduling: 26+ checks on the main plan, each one booked by the previous one |
 | 🧪 Stress-tested before deploy | 6 crash scenarios (plus the worst real 14-day HBAR drawdown when CoinGecko data is available), replayed through the contract's own evaluator |
 | 🔐 Agent can't raise its own limits | ENSv2 per-key roles; board approval by plan hash; 2-of-3 threshold key for large swaps |
@@ -348,7 +350,7 @@ needed; the commands use the repo and read public data only.
 | Claim | Check it | What you should see |
 |---|---|---|
 | The plan ran with the agent offline | [HashScan: tranche 2 sale](https://hashscan.io/testnet/transaction/1796471815.064913198) | A scheduled contract call to `0x0d37…94a0` that sold HBAR, `SUCCESS` |
-| The contract blocked the fallback while the agent was alive | `pnpm plan:events --plan 0x0d37e2a18a60b85bf40356727545186cbb9d94a0 --limit 40` | `HEARTBEAT_FRESH` on checks #1–#4, then `EXECUTE` on #5 and #6, then `DONE` |
+| The contract blocked the fallback while the heartbeat was fresh | `pnpm plan:events --plan 0x0d37e2a18a60b85bf40356727545186cbb9d94a0 --limit 40` | `HEARTBEAT_FRESH` on checks #1–#4, then `EXECUTE` on #5 and #6, then `DONE` |
 | No keeper: the plan books its own checks | [HashScan: RunwayPlan 0.0.11729685](https://hashscan.io/testnet/contract/0.0.11729685) → Events | A long chain of checks, each scheduled by the previous one |
 | ENS serves the live runway, even with the agent down | `pnpm ens:live --check` | Runway, stressed runway and inputs, resolved through CCIP-Read with the signature verified |
 | The agent cannot raise its own limits | [Etherscan: role test](https://sepolia.etherscan.io/tx/0x01fe31fa05392344c66d1697971e336799821cb712f2c5f7abdbb5ab4bb56e4e) | The agent may write `report.status`; writing `max-trade` reverts (`EACUnauthorizedAccountRoles`) |

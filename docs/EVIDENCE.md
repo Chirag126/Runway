@@ -179,8 +179,9 @@ labelled "STAGED OUTAGE DEMO" in its summary) kept running on Hedera's schedule 
 | Check | Result |
 |---|---|
 | Deployed 10:40:57Z, escrow funded 6 HBAR, `PlanActivated` 10:41:49Z (hash `0x22fe837f…37312c`) | plan live |
-| #1–#4, 10:42:01Z → 11:26:57Z, agent heartbeating | `rules: NOT_TRIGGERED, HEARTBEAT_FRESH` (fallback blocked by the contract) |
-| Agent suspended on Render | heartbeat goes stale after the 3600 s timeout |
+| #1–#4, 10:42:01Z → 11:26:57Z, within 60 min of activation (activation sets the first heartbeat) | `rules: NOT_TRIGGERED, HEARTBEAT_FRESH` (fallback blocked by the contract) |
+| Agent suspended on Render; no heartbeat for over 3600 s | heartbeat stale |
+| Known issue at demo time (since fixed) | the agent did not discover wallet plans (mirror node rejects a topic filter without a timestamp), so it heartbeated only the treasury plan; this plan's only heartbeat was its activation |
 | #5, 11:41:56Z | `rules: NOT_TRIGGERED, EXECUTE` → sold 0.3000 HBAR for 0.0134 rtUSD (tranche 1) |
 | #6, 11:56:55Z | `rules: NOT_TRIGGERED, EXECUTE` → **sold 0.3000 HBAR for 0.0134 rtUSD** (tranche 2) |
 | #7, 12:11:53Z | `rules: NOT_TRIGGERED, DONE` (both tranches used) |
