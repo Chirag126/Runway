@@ -72,7 +72,7 @@ flowchart LR
     U["*.users.runwayagent.eth"]
     I["ERC-8004 #11634"]
   end
-  subgraph AGENT["runway-agent (Render)"]
+  subgraph AGENT["runway-agent"]
     A1["observe: oracle, pool, treasury, ENS"]
     A2["buy data (x402)"]
     A3["LLM proposal + baseline"]
