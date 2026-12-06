@@ -13,6 +13,28 @@ runs it on its own schedule, even when the agent is offline.**
 
 ---
 
+## Index
+
+- [Project overview](#project-overview)
+- [How the Hedera core works](#how-the-hedera-core-works)
+- [How the ENSv2 core works](#how-the-ensv2-core-works)
+- [Runway before the outage](#runway-before-the-outage)
+  - [What would happen without the outage protection](#what-would-happen-without-the-outage-protection)
+- [The Outage Problem, solved](#the-outage-problem-solved)
+- [The Heartbeat](#the-heartbeat)
+- [Highlights](#highlights)
+- [Architecture](#architecture)
+- [Components](#components)
+- [Deployed contracts and accounts (testnet)](#deployed-contracts-and-accounts-testnet)
+- [Quick start](#quick-start)
+- [Don't trust us. Verify it in 2 minutes](#dont-trust-us-verify-it-in-2-minutes)
+- [Edge cases and safeguards](#edge-cases-and-safeguards)
+- [Known limitations](#known-limitations)
+- [Documentation](#documentation)
+- [Security](#security)
+- [What was set up before the event](#what-was-set-up-before-the-event)
+- [License](#license)
+
 ## Project overview
 
 DAO and startup treasuries hold volatile assets and pay bills in dollars. When the market crashes, the agent or the
@@ -40,7 +62,7 @@ crash-protection plan from MetaMask or HashPack, or run a smart DCA vault. Other
 
 **Runway:** the board-approved ENSv2 plan keeps running on Hedera, selling in capped, oracle-checked tranches until the agent is back.
 
-## How the Hedera core works 
+## How the Hedera core works
 
 | What | How Runway uses it | Why it matters |
 |---|---|---|
@@ -56,7 +78,7 @@ crash-protection plan from MetaMask or HashPack, or run a smart DCA vault. Other
 
 More: [docs/HEDERA.md](docs/HEDERA.md).
 
-## How the ENSv2 core works 
+## How the ENSv2 core works
 
 | What | How Runway uses it | Why it matters |
 |---|---|---|
