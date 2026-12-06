@@ -37,6 +37,7 @@ crash-protection plan from MetaMask or HashPack, or run a smart DCA vault. Other
 (`@runway/protect`) to get a plan that runs when *they* go down.
 
 **Other agents:** go offline in an outage, and the treasury rides the crash unprotected.
+
 **Runway:** the board-approved ENSv2 plan keeps running on Hedera, selling in capped, oracle-checked tranches until the agent is back.
 
 ## How the Hedera core works 
