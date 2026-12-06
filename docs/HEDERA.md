@@ -71,7 +71,7 @@ restart it. The agent re-arms a plan that is more than 10 min overdue (at most o
 | Swap inside a self-scheduled call (spike) | [docs/SPIKE-HIP1215.md](SPIKE-HIP1215.md) |
 | Main plan: 26+ self-booked checks | [HashScan 0.0.11729685](https://hashscan.io/testnet/contract/0.0.11729685) |
 | **Outage: FALLBACK sold with the agent suspended** | Demo plan `0.0.11744001`, check #6 (`rules: NOT_TRIGGERED, EXECUTE`, sold 0.3 HBAR): [transaction 1796471815.064913198](https://hashscan.io/testnet/transaction/1796471815.064913198) |
-| Break test (plan keeps running after the agent stops) | `pnpm plan break-test` (Phase 8) |
+| Break test (plan keeps running after the agent stops) | `pnpm plan break-test` |
 
 Decode any plan's events: `pnpm plan:events --plan <address>` (the contracts are not verified on HashScan, so
 HashScan shows raw logs).

@@ -1,9 +1,9 @@
 # Evidence
 
 Every external fact Runway relies on, where it came from, and its live status. On-chain proof links
-(HashScan, HCS, ENS) are added phase by phase.
+(HashScan, HCS, ENS) are added.
 
-Status: **PASS** verified · **WARN** works with the listed fallback · **FAIL** blocks · **TODO** proven in a later phase.
+Status: **PASS** verified · **WARN** works with the listed fallback · **FAIL** blocks · **TODO** proven.
 
 ## 1. Sources checked 
 
@@ -63,7 +63,7 @@ resolution and registration still go through ENSv1. Sepolia ENSv2 is live. Confi
 | Check | Fallback |
 |---|---|
 | Chainlink feed stale on testnet | looser `maxAgeSec` on testnet via config (disclosed); oracle guard returns no-action |
-| No WHBAR/USDC pool on SaucerSwap testnet | seed our own pool at the oracle price (Phase 5, disclosed) |
+| No WHBAR/USDC pool on SaucerSwap testnet | seed our own pool at the oracle price (disclosed) |
 | HIP-551 not usable for allowance + swap | agent pulls within its cap, then swaps (disclosed) |
 | HIP-1215 swap inside scheduled call fails | V1 router; then check/execute split into two scheduled calls |
 | Blocky402 missing `hedera:testnet` | x402.org facilitator (testnet only) |

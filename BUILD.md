@@ -90,9 +90,7 @@ tiny caps, the pause switch armed, and ENSv2 to be live on mainnet. The UI shows
 
 ## Part 2. How it was built
 
-The project was built in phases, each a pull request, each with a "done when" check proven on testnet before the
-next started. Decisions and their reasons are in [docs/NOTES.md](docs/NOTES.md); proofs in
-[docs/EVIDENCE.md](docs/EVIDENCE.md).
+The project was built in phases, each with a "done when" check proven on testnet before the next started. Decisions and their reasons are in [docs/NOTES.md](docs/NOTES.md); proofs in [docs/EVIDENCE.md](docs/EVIDENCE.md).
 
 | Phase | What | Proof |
 |---|---|---|

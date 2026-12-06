@@ -441,7 +441,7 @@ A fuller list of risks, with what happened on testnet and how each is handled: [
 | [docs/LLM_AGENTS.md](docs/LLM_AGENTS.md) | How the agent decides: data, LLM providers, validator, stress test, execution, failure modes |
 | [docs/EVIDENCE.md](docs/EVIDENCE.md) | Sources for every external fact and on-chain proof links |
 | [docs/SPIKE-HIP1215.md](docs/SPIKE-HIP1215.md) | The self-scheduling + swap spike |
-| [docs/NOTES.md](docs/NOTES.md) | Engineering decisions, phase by phase |
+| [docs/NOTES.md](docs/NOTES.md) | Engineering decisions|
 | [BUILD.md](BUILD.md) | Full deployment from scratch, and how the project was built |
 | [AGENTS.md](AGENTS.md) | Rules and commands for anyone (human or AI) working on this repo |
 
