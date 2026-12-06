@@ -258,7 +258,7 @@ flowchart LR
 
 | Component | Path | What it does |
 |---|---|---|
-| Web app | `apps/web` | Next.js. Dashboard, treasury profile `/n/[ensName]`, decision log `/log`, wallet app `/me`, CCIP-Read gateway `/api/ccip`, ERC-8004 registration file |
+| Web app | `apps/web` | Next.js. Dashboard, treasury profile `/n/[ensName]`, decision log `/log`, wallet app `/me`, users directory `/users`, CCIP-Read gateway `/api/ccip`, ERC-8004 registration file |
 | Agent | `apps/agent` | Tick loop: observe → buy data → decide → execute → heartbeat → report. Planner, stress simulator, LLM clients (NVIDIA, Gemini, Anthropic), wallet services (personal plans, DCA) |
 | Example seller | `apps/seller` | x402 seller: two competing volatility sellers (A and B) and a news digest (GDELT), paid in HBAR |
 | `@runway/core` | `packages/core` | Canonical JSON + hash, policy/plan schemas, runway maths, the rule evaluator (shared test vectors with Solidity), guarded price, watchdog, HCS-14 UAID |
