@@ -15,6 +15,7 @@ runs it on its own schedule, even when the agent is offline.**
 ## Index
 
 - [Project overview](#project-overview)
+- [Architecture](#architecture)
 - [How the Hedera core works](#how-the-hedera-core-works)
 - [How the ENSv2 core works](#how-the-ensv2-core-works)
 - [Runway before the outage](#runway-before-the-outage)
@@ -23,7 +24,6 @@ runs it on its own schedule, even when the agent is offline.**
 - [What happens on-chain during an outage](#what-happens-on-chain-during-an-outage)
 - [The Heartbeat](#the-heartbeat)
 - [Highlights](#highlights)
-- [Architecture](#architecture)
 - [Components](#components)
 - [Deployed contracts and accounts (testnet)](#deployed-contracts-and-accounts-testnet)
 - [Quick start](#quick-start)
