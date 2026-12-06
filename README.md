@@ -9,7 +9,6 @@ runs it on its own schedule, even when the agent is offline.**
 - Live app: https://runway-web-mdff.onrender.com (Render free tier: the first request after idle can take ~30–50 s)
 - Agent health: https://runway-agent-h20s.onrender.com/health
 - Data seller (x402): https://runway-seller.onrender.com/health
-- Demo video: _link added on submission_
 
 ---
 
