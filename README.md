@@ -408,6 +408,7 @@ What can go wrong in a crash, and what stops it. "Who enforces" matters: anythin
 
 | Document | Contents |
 |---|---|
+| [docs/HowToUse.md](docs/HowToUse.md) | Step by step: protect your wallet, protect your own agent (Runway Protect), discover Runway, sell it data |
 | [docs/HEDERA.md](docs/HEDERA.md) | Every Hedera feature used, the contracts, scheduling, guards, HCS, x402, identity |
 | [docs/ENSv2.md](docs/ENSv2.md) | Name tree, records, roles, ENSIP-28/26/25/31, CCIP-Read, user subnames |
 | [docs/LLM_AGENTS.md](docs/LLM_AGENTS.md) | How the agent decides: data, LLM providers, validator, stress test, execution, failure modes |
